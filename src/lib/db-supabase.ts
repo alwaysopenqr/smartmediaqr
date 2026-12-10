@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { CodeTakenError, ConflictError, type ApiToken, type Db } from "./db";
 import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
 import type { Moment } from "../moments/types";
+import type { Outcome } from "./metrics";
 import type { Account, Campaign, Destination, Placement, Role } from "./domain";
 
 function ok<T>(res: { data: T | null; error: { message: string; code?: string } | null }): T {
@@ -119,5 +120,17 @@ export class SupabaseDb implements Db {
   async saveApiReplay(tokenId: string, key: string, fingerprint: string, status: number, body: unknown) {
     const res = await this.sb.from("api_idempotency").insert({ token_id: tokenId, key, fingerprint, status, body });
     if (res.error && res.error.code !== "23505") throw new Error(`database: ${res.error.message}`);
+  }
+
+  async recordOutcome(o: Omit<Outcome, "id" | "created_at">) {
+    const res = await this.sb.from("outcomes").insert(o).select("*").single();
+    if (res.error?.code === "23505") {
+      const had = ok(await this.sb.from("outcomes").select("*").eq("account_id", o.account_id).eq("external_id", o.external_id).eq("status", o.status).single()) as Outcome;
+      return { outcome: had, duplicate: true };
+    }
+    return { outcome: ok(res) as Outcome, duplicate: false };
+  }
+  async outcomesByMoment(momentId: string) {
+    return ok(await this.sb.from("outcomes").select("*").eq("moment_id", momentId).order("created_at").limit(5000)) as Outcome[];
   }
 }

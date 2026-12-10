@@ -64,9 +64,12 @@ contacting creators or merchants, anything in StorefrontQR.
 
 - [ ] Deploy the app Worker to staging (blocked: Supabase access token).
 - [ ] Tenant isolation proven on hosted data; draft/public isolation; cache isolation.
-- [ ] Metrics: arrivals by entry, results shown, location corrections, taps, confirmed outcomes from authorised partner evidence only; dedupe, refunds reversed; bots and previews filtered.
-- [ ] Retention and deletion rules for analytics written down before launch.
-- [ ] Test-mode entitlements ($39/location merchant offer, creator/publisher plans); simulated ledger; sponsored results labelled and kept apart from organic.
+- [x] Counting rules (`src/lib/metrics.ts`): code arrivals, description clicks, results shown, city corrections, taps and confirmed outcomes kept apart; bots, previews and repeats dropped; an order counts once and a refund reverses it once; small per-city counts hidden.
+- [x] Partner outcome reports (`POST /api/v1/outcomes`, permission `outcomes:write`): sandbox only, one row per partner id and status (migration `20261211110000_outcomes.sql`, local only).
+- [ ] Results screen in the dashboard, reading the scan log (needs a Cloudflare read credential for the app Worker and the hosted database).
+- [ ] Retention and deletion rules: proposal written (`docs/RETENTION.md`); needs James's decision.
+- [x] Plans listed as inactive test-mode offers and a simulated ledger from sandbox outcomes (no charge, no payout, nothing gated).
+- [ ] Sponsored results labelled and kept apart from organic (not built; ranking has no paid input).
 - [ ] Pilot: one creator, one market, two dishes, verified partners; TV QR versus link-only chapters.
 
 ## Known limits today

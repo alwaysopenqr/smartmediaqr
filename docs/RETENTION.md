@@ -1,0 +1,21 @@
+# Analytics retention and deletion (proposal, not yet decided)
+
+These are the rules the build follows today and the choices still open. Nothing here is a published policy until James approves it.
+
+## What is stored today
+
+| Data | Where | Contains | Does not contain |
+|---|---|---|---|
+| Scan and tap events | Cloudflare Analytics Engine (staging dataset) | code, moment, entry (on-video code or description link), market id, how the market was found, what was shown, button tapped, device class, country, bot flag | IP address, precise location, city name, cookies, any visitor id |
+| City choice | A first-party cookie on the visitor's phone (`smqr_city`, 30 days) | the market id the visitor picked | anything else; it is set only when the visitor picks a city |
+| Partner outcomes | `outcomes` table (sandbox only) | the partner's own order id, kind, status, amount, moment | customer name, contact details, items bought |
+
+"Use my location" is not built. If it is, the coordinates are used once to pick a market and are not stored.
+
+## Proposed rules (need a decision)
+
+1. **Event retention:** keep raw events 90 days (the Analytics Engine default), then keep only daily totals per moment, entry and market.
+2. **Small counts:** a per-city count under 5 is shown as "under 5" (already built).
+3. **Repeat visits:** events carry no visitor key, so repeats are not removed today. Option: a one-day key made from a salted hash of the connection details, with the salt thrown away each day. It never stores an IP address, but it is a new kind of data, so it stays off until approved.
+4. **Deletion:** deleting a moment or an account deletes its outcomes at once and its daily totals within 30 days; raw events age out at 90 days.
+5. **Outcomes:** partners send their own order id only. Any report containing a name, email or phone number is refused (not built yet).

@@ -1,8 +1,9 @@
 import type { Account, Campaign, Destination, Placement, Role } from "./domain";
 import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
 import type { Moment } from "../moments/types";
+import type { Outcome } from "./metrics";
 
-export const API_SCOPES = ["moments:read", "moments:write", "moments:publish"] as const;
+export const API_SCOPES = ["moments:read", "moments:write", "moments:publish", "outcomes:write"] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 export interface ApiToken {
   id: string; account_id: string; name: string; token_hash: string; scopes: ApiScope[];
@@ -38,6 +39,9 @@ export interface Db {
   revokeApiToken(id: string, accountId: string): Promise<void>;
   /** Counts one request in the token's current minute and returns the count so far. */
   hitApiToken(id: string, minute: string): Promise<number>;
+  /** Stores one report. The same partner id and status again returns the first row and stores nothing. */
+  recordOutcome(o: Omit<Outcome, "id" | "created_at">): Promise<{ outcome: Outcome; duplicate: boolean }>;
+  outcomesByMoment(momentId: string): Promise<Outcome[]>;
   /** The stored answer for a retried request, if this token already made it. */
   apiReplay(tokenId: string, key: string): Promise<{ status: number; body: unknown; fingerprint: string } | null>;
   saveApiReplay(tokenId: string, key: string, fingerprint: string, status: number, body: unknown): Promise<void>;
@@ -161,4 +165,14 @@ export class MemoryDb implements Db {
   }
   async apiReplay(tokenId: string, key: string) { return this.replays.get(`${tokenId}|${key}`) ?? null; }
   async saveApiReplay(tokenId: string, key: string, fingerprint: string, status: number, body: unknown) { if (!this.replays.has(`${tokenId}|${key}`)) this.replays.set(`${tokenId}|${key}`, { status, body: structuredClone(body), fingerprint }); }
+
+  outcomeRows: Outcome[] = [];
+  async recordOutcome(o: Omit<Outcome, "id" | "created_at">) {
+    const had = this.outcomeRows.find((x) => x.account_id === o.account_id && x.external_id === o.external_id && x.status === o.status);
+    if (had) return { outcome: { ...had }, duplicate: true };
+    const row: Outcome = { ...o, id: crypto.randomUUID(), created_at: this.now() };
+    this.outcomeRows.push(row);
+    return { outcome: { ...row }, duplicate: false };
+  }
+  async outcomesByMoment(momentId: string) { return this.outcomeRows.filter((o) => o.moment_id === momentId).map((o) => ({ ...o })); }
 }
