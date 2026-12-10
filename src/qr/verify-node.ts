@@ -30,9 +30,22 @@ export function decodePdfNode(pdf: Uint8Array): string | null {
   }
 }
 
+/** Rasterises the real EPS with Ghostscript, cropped to its bounding box, and decodes it. */
+export function decodeEpsNode(eps: string): string | null {
+  const dir = mkdtempSync(join(tmpdir(), "smqr-"));
+  try {
+    writeFileSync(join(dir, "in.eps"), eps);
+    execFileSync("gs", ["-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop", "-sDEVICE=png16m", "-r150", `-sOutputFile=${join(dir, "out.png")}`, join(dir, "in.eps")]);
+    return decodePngNode(readFileSync(join(dir, "out.png")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export function decodeFileNode(name: string, body: string | Uint8Array): string | null {
   if (name.endsWith(".svg")) return decodeSvgNode(body as string);
   if (name.endsWith(".png")) return decodePngNode(body as Uint8Array);
   if (name.endsWith(".pdf")) return decodePdfNode(body as Uint8Array);
+  if (name.endsWith(".eps")) return decodeEpsNode(body as string);
   throw new Error(`no decoder for ${name}`);
 }

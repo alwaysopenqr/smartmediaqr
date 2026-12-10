@@ -12,7 +12,7 @@ describe("QR exports", () => {
   for (const profile of profiles) for (const url of urls) {
     it(`every ${profile} file decodes to ${url} in an independent renderer`, async () => {
       const files = await exportPlacementCode(url, profile); // each already read back at export time
-      expect(files.length).toBe(3);
+      expect(files.length).toBe(profile === "tv" ? 3 : 4);
       for (const f of files) expect(decodeFileNode(f.name, f.body), f.name).toBe(url);
     });
   }
@@ -45,5 +45,24 @@ describe("QR exports", () => {
     const png = await toPng(m, { minWidth: 300 });
     png[png.length - 20] = png[png.length - 20]! ^ 0xff; // damage the image data
     await expect(decodePng(png)).rejects.toThrow();
+  });
+});
+
+import { toEps } from "./render";
+import { decodeEpsNode } from "./verify-node";
+
+describe("EPS export", () => {
+  const url = "https://smqr.co/Ab3dE9", m = buildMatrix(url, "ooh");
+  it("is plain ASCII EPS with a bounding box, in black only", () => {
+    const eps = toEps(m);
+    expect(eps.startsWith("%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 288 288\n")).toBe(true);
+    expect(/^[\x0A\x20-\x7E]*$/.test(eps)).toBe(true);
+    expect(eps).toContain("%%DocumentProcessColors: Black");
+    expect(eps).not.toMatch(/setrgbcolor|showpage/);
+  });
+  it("decodes from the real file at the default size and at billboard size", () => {
+    expect(decodeEpsNode(toEps(m))).toBe(url);
+    expect(toEps(m, { widthPt: 3456 })).toContain("%%BoundingBox: 0 0 3456 3456");
+    expect(decodeEpsNode(toEps(m, { widthPt: 720 }))).toBe(url);
   });
 });

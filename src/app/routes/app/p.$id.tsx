@@ -11,6 +11,7 @@ export const Route = createFileRoute("/app/p/$id")({ loader: ({ params }) => get
 const KIND_LABEL: Record<ExportKind, { title: string; note: string }> = {
   svg: { title: "SVG", note: "Vector, any size" },
   pdf: { title: "PDF", note: "Vector, CMYK black" },
+  eps: { title: "EPS", note: "Vector, for sign shops" },
   png: { title: "PNG", note: "2048 px proof" },
   "png-transparent": { title: "PNG, transparent", note: "For keying over video" },
   "png-broadcast": { title: "PNG, broadcast-safe", note: "No pure black or white" },
@@ -53,7 +54,7 @@ function PlacementPage() {
           <section className="panel p-5">
             <h2 className="text-[17px] font-semibold">Download the code</h2>
             <p className="mt-1 text-[14px] text-mute">Each file is decoded by a QR reader before it reaches you.</p>
-            <ul className="mt-4 grid gap-2 sm:grid-cols-3">
+            <ul className={`mt-4 grid gap-2 grid-cols-2 ${qr.kinds.length > 3 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
               {qr.kinds.map((k) => (
                 <li key={k}>
                   <a className="btn-quiet h-full w-full flex-col !items-start !gap-0 py-3" href={`/api/qr/${placement.id}/${k}`} download>

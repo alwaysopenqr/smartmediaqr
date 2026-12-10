@@ -55,6 +55,23 @@ export async function toPng(m: QrMatrix, opts: { minWidth?: number; colors?: Col
 }
 
 /** Vector PDF. CMYK by default: 100% K only, the way printers want a code. */
+/**
+ * Encapsulated PostScript: vector, 100% black (K) on white, for layout tools
+ * and sign shops that ask for EPS. Plain ASCII, one rectangle per run of dark
+ * squares, bounding box around the code with its full margin.
+ */
+export function toEps(m: QrMatrix, opts: { widthPt?: number } = {}): string {
+  const total = m.size + QUIET_ZONE * 2, width = opts.widthPt ?? 288, s = width / total;
+  const n = (x: number) => String(Math.round(x * 1000) / 1000);
+  const runs = darkRuns(m).map((r) => `${r.x + QUIET_ZONE} ${total - (r.y + QUIET_ZONE + 1)} ${r.w} r`).join("\n");
+  return [
+    "%!PS-Adobe-3.0 EPSF-3.0", `%%BoundingBox: 0 0 ${Math.ceil(width)} ${Math.ceil(width)}`, `%%HiResBoundingBox: 0 0 ${n(width)} ${n(width)}`,
+    "%%Title: SmartMediaQR code", "%%Creator: SmartMediaQR", "%%LanguageLevel: 2", "%%DocumentProcessColors: Black", "%%EndComments",
+    "gsave", "0 0 0 0 setcmykcolor", `0 0 ${n(width)} ${n(width)} rectfill`, "0 0 0 1 setcmykcolor", `${n(s)} ${n(s)} scale`,
+    "/r { 1 rectfill } bind def", runs, "grestore", "%%EOF", "",
+  ].join("\n");
+}
+
 export async function toPdf(m: QrMatrix, opts: { widthPt?: number; colorSpace?: "cmyk" | "rgb" } = {}): Promise<Uint8Array> {
   const total = m.size + QUIET_ZONE * 2;
   const width = opts.widthPt ?? 288; // 4 inches
