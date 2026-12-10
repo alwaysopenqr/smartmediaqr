@@ -97,6 +97,9 @@ export class SupabaseDb implements Db {
   async reviewIndexEntry(id: string, status: ReviewStatus, by: string, note: string | null) {
     ok(await this.sb.from("index_entries").update({ status, reviewed_by: by, reviewed_at: new Date().toISOString(), review_note: note }).eq("id", id).select("id"));
   }
+  async updateIndexResult(id: string, result: IndexEntry["result"], by: string) {
+    ok(await this.sb.from("index_entries").update({ result, reviewed_by: by, reviewed_at: new Date().toISOString() }).eq("id", id).select("id"));
+  }
 
   async createApiToken(t: Pick<ApiToken, "account_id" | "name" | "token_hash" | "scopes" | "created_by">) {
     return ok(await this.sb.from("api_tokens").insert(t).select("*").single()) as ApiToken;

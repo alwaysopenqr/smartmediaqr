@@ -20,19 +20,19 @@ const ACTION_HINT: Record<ActionType, string> = {
 const STATE = { draft: ["Not published yet", "text-mute"], published: ["Published", "text-emerald-300"], changed: ["Unpublished changes", "text-signal"] } as const;
 
 type Form = {
-  label: string; action: ActionType; local: boolean; start: string; end: string; subject: string; videoTitle: string; creator: string; videoUrl: string;
+  label: string; action: ActionType; local: boolean; start: string; end: string; subject: string; videoTitle: string; creator: string; videoUrl: string; linkOnly: boolean;
   status: MomentDraft["status"]; refName: string; refWhere: string; refNote: string; refClosedOn: string; everLabel: string; everUrl: string;
   dealText: string; dealStarts: string; dealEnds: string; dealState: string; cardLabel: string; cardHint: string;
 };
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : "");
 const toForm = (d: MomentDraft): Form => ({
-  label: d.label, action: d.action, local: d.local, start: stamp(d.startSec), end: stamp(d.endSec), subject: d.subject, videoTitle: d.videoTitle, creator: d.creator ?? "", videoUrl: d.videoUrl ?? "",
+  label: d.label, action: d.action, local: d.local, start: stamp(d.startSec), end: stamp(d.endSec), subject: d.subject, videoTitle: d.videoTitle, creator: d.creator ?? "", videoUrl: d.videoUrl ?? "", linkOnly: d.linkOnly === true,
   status: d.status, refName: d.originalReference?.name ?? "", refWhere: d.originalReference?.where ?? "", refNote: d.originalReference?.note ?? "", refClosedOn: d.originalReference?.closedOn ?? "",
   everLabel: d.evergreen?.label ?? "", everUrl: d.evergreen?.url ?? "", dealText: d.deal?.text ?? "", dealStarts: day(d.deal?.startsAt), dealEnds: day(d.deal?.endsAt), dealState: d.deal?.state ?? "",
   cardLabel: d.cardLabel ?? "", cardHint: d.cardHint ?? "",
 });
 const toDraftInput = (f: Form) => ({
-  label: f.label, action: f.action, local: f.local, start: f.start, end: f.end, subject: f.subject, videoTitle: f.videoTitle, creator: f.creator, videoUrl: f.videoUrl, status: f.status,
+  label: f.label, action: f.action, local: f.local, start: f.start, end: f.end, subject: f.subject, videoTitle: f.videoTitle, creator: f.creator, videoUrl: f.videoUrl, linkOnly: f.linkOnly, status: f.status,
   originalReference: { name: f.refName, where: f.refWhere, note: f.refNote, closedOn: f.refClosedOn },
   evergreen: { label: f.everLabel, url: f.everUrl },
   deal: { text: f.dealText, startsAt: f.dealStarts, endsAt: f.dealEnds, state: f.dealState },
@@ -89,6 +89,10 @@ function MomentPage() {
             </div>
             <Field id="f-videoTitle" label="Video title">{text("videoTitle", { maxLength: 80 })}</Field>
             <Field id="f-videoUrl" label="Link to the published video (optional)" hint="Only to identify it. We never download or change the video.">{text("videoUrl", { inputMode: "url", autoCapitalize: "none", placeholder: "https://youtu.be/…" })}</Field>
+            <label className="flex min-h-11 items-start gap-3 text-[14px]">
+              <input id="f-linkOnly" type="checkbox" className="mt-0.5 size-5 accent-[#f5b942]" checked={f.linkOnly} disabled={!canEdit} onChange={(e) => set("linkOnly", e.target.checked)} />
+              <span>Link only: the video is already published or I am not adding a code to the picture.<span className="block text-[12px] text-mute">You get the timestamped description link. Nothing is added to the footage.</span></span>
+            </label>
           </section>
 
           <section className="panel grid gap-4 p-5">
@@ -277,9 +281,10 @@ async function rasterize(svg: string, w: number, h: number): Promise<{ blob: Blo
 function Export({ data, cardLabel, cardHint, onCard, canEdit }: { data: Data; cardLabel: string; cardHint: string; onCard: (k: "cardLabel" | "cardHint", v: string) => void; canEdit: boolean }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const mine = data.pack.manifest.moments.find((m) => m.id === data.id)!;
+  const mine = data.pack.manifest.moments.find((m) => m.id === data.id);
   const download = (blob: Blob, name: string) => { const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   async function png(frame: "16:9" | "9:16" | "card") {
+    if (!mine) return;
     setMsg("Checking the code…");
     try {
       const [svg, w, h, name] = frame === "card" ? [data.card.svg, data.card.width, data.card.height, mine.frames["16:9"]!.file.replace("overlay-16x9", "card")] : [data.frames[frame], mine.frames[frame]!.frame.w, mine.frames[frame]!.frame.h, mine.frames[frame]!.file];
@@ -294,6 +299,18 @@ function Export({ data, cardLabel, cardHint, onCard, canEdit }: { data: Data; ca
     } catch { setMsg("The file could not be made in this browser."); }
   }
   const copy = (what: string, value: string) => navigator.clipboard.writeText(value).then(() => { setCopied(what); setTimeout(() => setCopied(null), 2000); });
+  if (!mine) return (
+    <section className="panel mt-10 p-5" aria-label="Export">
+      <h2 className="text-[17px] font-semibold">4. Link for the description</h2>
+      <p className="mt-1 text-[14px] text-mute">This moment is link only: there is no code to place on the video. Paste these lines into the video's description or a pinned comment.{data.draft.linkOnly ? "" : " Save the draft to bring back the on-video code."}</p>
+      <div className="mt-4 grid max-w-xl gap-3">
+        <div><button type="button" className="btn-quiet" onClick={() => copy("description", data.pack.description)}>{copied === "description" ? "Copied" : "Copy description lines"}</button></div>
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-line bg-ink p-3 text-[12px] text-mute">{data.pack.description}</pre>
+        <p className="text-[13px]"><span className="text-mute">Description link:</span> <span className="break-all font-mono">{data.descriptionUrl}</span></p>
+        <p className="text-[12px] text-mute">Links in a Shorts description are often not tappable; put the link in a pinned comment or the channel's link area there.</p>
+      </div>
+    </section>
+  );
   return (
     <section className="panel mt-10 p-5" aria-label="Export">
       <h2 className="text-[17px] font-semibold">4. Export for the video</h2>

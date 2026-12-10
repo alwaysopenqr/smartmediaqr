@@ -215,3 +215,95 @@ describe("timestamps", () => {
     expect(() => parseStamp("soon")).toThrow(InputError);
   });
 });
+
+describe("a reviewer corrects an entry's facts", () => {
+  const facts = (over: Record<string, unknown> = {}) => ({ source: "The restaurant's own menu page", verifiedOn: "2026-12-09", hoursVerified: true, hours: ["", "17:00-22:00", "17:00-22:00", "17:00-22:00", "17:00-22:00", "11:00-14:30, 17:00-23:00", "17:00-23:00"], pickup: true, ...over });
+  const lantern = async (w: ReturnType<typeof world>) => (await w.as("reviewer").reviewQueue()).approved.find((e) => e.result.name === "Lantern & Steam")!;
+
+  it("new hours reach scans only when the creator publishes again", async () => {
+    const w = world();
+    const { james, m } = await dumplingMoment(w);
+    await james.publishMoment(m.id);
+    const before = (await w.scan(`${m.video_code}?city=irvine&at=${DEMO_AT}`)).body;
+    const e = await lantern(w);
+    const edited = await w.as("reviewer").editIndexEntry(e.id, facts());
+    expect(edited.result.hours![0]).toBeUndefined();
+    expect(edited.result.hours![5]).toEqual([["11:00", "14:30"], ["17:00", "23:00"]]);
+    expect(edited.result.pickup).toBe(true);
+    expect(edited.result.name).toBe("Lantern & Steam");
+    expect(edited.reviewed_by).toBe("reviewer");
+    expect((await w.scan(`${m.video_code}?city=irvine&at=${DEMO_AT}`)).body).toBe(before);
+    expect(await james.publishMoment(m.id)).toEqual({ version: 2, changed: true });
+    expect((await w.scan(`${m.video_code}?city=irvine&at=${DEMO_AT}`)).body).not.toBe(before);
+  });
+
+  it("hours marked not verified are removed, so the page never shows open or closed", async () => {
+    const w = world();
+    const { james, m } = await dumplingMoment(w);
+    const e = await lantern(w);
+    const edited = await w.as("reviewer").editIndexEntry(e.id, facts({ hoursVerified: false, pickup: false }));
+    expect(edited.result.hours).toBeUndefined();
+    expect(edited.result.pickup).toBeUndefined();
+    await james.publishMoment(m.id);
+    const page = (await w.scan(`${m.video_code}?city=irvine&at=${DEMO_AT}`)).body;
+    expect(page).toContain("Hours not verified");
+  });
+
+  it("an item marked no longer offered stops being a match and the page says so", async () => {
+    const w = world();
+    const { james, m } = await dumplingMoment(w);
+    const e = await lantern(w);
+    await w.as("reviewer").editIndexEntry(e.id, facts({ itemRemovedOn: "2026-12-08" }));
+    await james.publishMoment(m.id);
+    const page = (await w.scan(`${m.video_code}?city=irvine&at=${DEMO_AT}`)).body;
+    expect(page).not.toMatch(/<h1>Lantern/);
+    expect(page).toContain("Lantern &amp; Steam no longer lists");
+  });
+
+  it("refuses bad hours, future dates and a missing source, and changes nothing", async () => {
+    const w = world();
+    await dumplingMoment(w);
+    const e = await lantern(w);
+    const r = w.as("reviewer");
+    await expect(r.editIndexEntry(e.id, facts({ hours: ["9-5"] }))).rejects.toThrow("Sunday: write hours like 11:00-21:00.");
+    await expect(r.editIndexEntry(e.id, facts({ hours: ["", "22:00-02:00"] }))).rejects.toThrow("Monday: closing has to be after opening");
+    await expect(r.editIndexEntry(e.id, facts({ verifiedOn: "2999-01-01" }))).rejects.toThrow("cannot be in the future");
+    await expect(r.editIndexEntry(e.id, facts({ source: "" }))).rejects.toBeInstanceOf(InputError);
+    await expect(r.editIndexEntry(e.id, facts({ timeZone: "Mars/Olympus" }))).rejects.toThrow("Unknown time zone");
+    expect((await lantern(w)).result).toEqual(e.result);
+  });
+
+  it("only a reviewer can edit, and an edit cannot change the name, item, links or photo", async () => {
+    const w = world();
+    const { james } = await dumplingMoment(w);
+    const e = await lantern(w);
+    await expect(james.editIndexEntry(e.id, facts())).rejects.toBeInstanceOf(NotFoundError);
+    const edited = await w.as("reviewer").editIndexEntry(e.id, facts({ name: "Evil", item: "Other", actions: { site: "https://evil.example" }, photo: { kind: "merchant" }, match: "close", id: "x" }));
+    expect(edited.result.name).toBe(e.result.name);
+    expect(edited.result.item.name).toBe(e.result.item.name);
+    expect(edited.result.actions).toEqual(e.result.actions);
+    expect(edited.result.photo).toEqual(e.result.photo);
+    expect(edited.result.match).toBe(e.result.match);
+  });
+});
+
+describe("link-only moments", () => {
+  it("are in the description lines and not in the overlay manifest; both codes still work", async () => {
+    const { exportPack } = await import("../overlay/pack");
+    const w = world();
+    const { james, c, m } = await dumplingMoment(w);
+    const other = await james.createMoment(c.id, "Second stop");
+    await james.saveMomentDraft(other.id, { subject: "xiao long bao", start: "5:00", end: "5:20" });
+    await james.saveMomentDraft(m.id, { linkOnly: true });
+    await james.publishMoment(m.id);
+    const rows = [await james.moment(m.id), await james.moment(other.id)].map((x) => ("row" in x ? (x as any).row : x));
+    const pack = exportPack("https://s.test", rows);
+    expect(pack.manifest.moments.map((x) => x.id)).toEqual([other.id]);
+    expect(pack.description).toContain(`https://s.test/${m.description_code}`);
+    expect(pack.description).toContain(`https://s.test/${other.description_code}`);
+    for (const code of [m.video_code, m.description_code]) expect((await w.scan(`${code}?city=irvine&at=${DEMO_AT}`)).body).toContain("Near Irvine");
+    await james.saveMomentDraft(m.id, { linkOnly: false });
+    const back = exportPack("https://s.test", [("row" in (await james.moment(m.id)) ? ((await james.moment(m.id)) as any).row : await james.moment(m.id))]);
+    expect(back.manifest.moments).toHaveLength(1);
+  });
+});

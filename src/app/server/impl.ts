@@ -155,4 +155,6 @@ export const getReview = () => { return read(async () => {
 
 export const reviewEntry = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).reviewIndexEntry(str(data.id), str(data.decision), str(data.note)); return null; }); };
 
+export const editEntry = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).editIndexEntry(str(data.id), data.edit); return null; }); };
+
 export const seedDemo = () => { return write(async () => (await service()).seedDemoIndex()); };
