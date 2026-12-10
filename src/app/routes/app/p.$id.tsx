@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { MEDIA_FIELDS, MEDIA_LABEL } from "../../../lib/domain";
 import type { ExportKind } from "../../../qr/export";
@@ -57,6 +57,14 @@ function PlacementPage() {
             )}
             <p className="mb-4 mt-1 text-[14px] text-mute">Change it any time. The printed code stays the same.</p>
             <DestinationEditor scope="placement" id={placement.id} current={placement.destination} clearLabel="Clear and use the campaign evergreen" canEdit={role !== "viewer"} />
+            {role !== "viewer" && (
+              <p className="mt-4 border-t border-line pt-4 text-[14px] text-mute">
+                No page of your own to send people to?{" "}
+                <Link id="build-page" to="/app/page/$id" params={{ id: placement.id }} className="font-medium text-white underline underline-offset-4">
+                  {placement.destination?.kind === "page" && placement.destination.page ? "Edit this code's page" : "Build a page for this code"}
+                </Link>
+              </p>
+            )}
           </section>
 
           <section className="panel p-5">

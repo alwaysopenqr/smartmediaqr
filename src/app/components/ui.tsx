@@ -52,10 +52,12 @@ export function ErrorLine({ error }: { error: string | null }) {
   return error ? <p role="alert" className="mt-2 text-[14px] text-red-300">{error}{error === "You are signed out." && <> <a href="/" className="underline">Sign in</a></>}</p> : null;
 }
 
+import { PAGE_TYPE_LABEL } from "../../pages/model";
 export function describeDestination(d: Destination | null): string {
   if (!d) return "Nothing set";
   if (d.kind === "moment") return d.entry === "video" ? "Moment (on-video code)" : "Moment (description link)";
-  return d.kind === "url" ? d.url.replace(/^https:\/\//, "").replace(/\/$/, "") : "SmartMediaQR page";
+  if (d.kind === "url") return d.url.replace(/^https:\/\//, "").replace(/\/$/, "");
+  return d.page ? `${PAGE_TYPE_LABEL[d.page.type]} page: ${d.page.headline}` : "SmartMediaQR page";
 }
 
 /** An ISO time as a datetime-local value in the browser's zone. */

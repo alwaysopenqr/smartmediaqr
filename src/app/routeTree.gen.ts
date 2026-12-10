@@ -19,6 +19,7 @@ import { Route as AppCIdRouteImport } from './routes/app/c.$id'
 import { Route as AppLiveIdRouteImport } from './routes/app/live.$id'
 import { Route as AppMIdRouteImport } from './routes/app/m.$id'
 import { Route as AppPIdRouteImport } from './routes/app/p.$id'
+import { Route as AppPageIdRouteImport } from './routes/app/page.$id'
 import { Route as AppRIdRouteImport } from './routes/app/r.$id'
 import { Route as ApiQrPlacementIdKindRouteImport } from './routes/api/qr.$placementId.$kind'
 
@@ -72,6 +73,11 @@ const AppPIdRoute = AppPIdRouteImport.update({
   path: '/app/p/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppPageIdRoute = AppPageIdRouteImport.update({
+  id: '/app/page/$id',
+  path: '/app/page/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppRIdRoute = AppRIdRouteImport.update({
   id: '/app/r/$id',
   path: '/app/r/$id',
@@ -94,6 +100,7 @@ export interface FileRoutesByFullPath {
   '/app/live/$id': typeof AppLiveIdRoute
   '/app/m/$id': typeof AppMIdRoute
   '/app/p/$id': typeof AppPIdRoute
+  '/app/page/$id': typeof AppPageIdRoute
   '/app/r/$id': typeof AppRIdRoute
   '/api/qr/$placementId/$kind': typeof ApiQrPlacementIdKindRoute
 }
@@ -108,6 +115,7 @@ export interface FileRoutesByTo {
   '/app/live/$id': typeof AppLiveIdRoute
   '/app/m/$id': typeof AppMIdRoute
   '/app/p/$id': typeof AppPIdRoute
+  '/app/page/$id': typeof AppPageIdRoute
   '/app/r/$id': typeof AppRIdRoute
   '/api/qr/$placementId/$kind': typeof ApiQrPlacementIdKindRoute
 }
@@ -123,6 +131,7 @@ export interface FileRoutesById {
   '/app/live/$id': typeof AppLiveIdRoute
   '/app/m/$id': typeof AppMIdRoute
   '/app/p/$id': typeof AppPIdRoute
+  '/app/page/$id': typeof AppPageIdRoute
   '/app/r/$id': typeof AppRIdRoute
   '/api/qr/$placementId/$kind': typeof ApiQrPlacementIdKindRoute
 }
@@ -139,6 +148,7 @@ export interface FileRouteTypes {
     | '/app/live/$id'
     | '/app/m/$id'
     | '/app/p/$id'
+    | '/app/page/$id'
     | '/app/r/$id'
     | '/api/qr/$placementId/$kind'
   fileRoutesByTo: FileRoutesByTo
@@ -153,6 +163,7 @@ export interface FileRouteTypes {
     | '/app/live/$id'
     | '/app/m/$id'
     | '/app/p/$id'
+    | '/app/page/$id'
     | '/app/r/$id'
     | '/api/qr/$placementId/$kind'
   id:
@@ -167,6 +178,7 @@ export interface FileRouteTypes {
     | '/app/live/$id'
     | '/app/m/$id'
     | '/app/p/$id'
+    | '/app/page/$id'
     | '/app/r/$id'
     | '/api/qr/$placementId/$kind'
   fileRoutesById: FileRoutesById
@@ -182,6 +194,7 @@ export interface RootRouteChildren {
   AppLiveIdRoute: typeof AppLiveIdRoute
   AppMIdRoute: typeof AppMIdRoute
   AppPIdRoute: typeof AppPIdRoute
+  AppPageIdRoute: typeof AppPageIdRoute
   AppRIdRoute: typeof AppRIdRoute
   ApiQrPlacementIdKindRoute: typeof ApiQrPlacementIdKindRoute
 }
@@ -258,6 +271,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/page/$id': {
+      id: '/app/page/$id'
+      path: '/app/page/$id'
+      fullPath: '/app/page/$id'
+      preLoaderRoute: typeof AppPageIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app/r/$id': {
       id: '/app/r/$id'
       path: '/app/r/$id'
@@ -286,6 +306,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppLiveIdRoute: AppLiveIdRoute,
   AppMIdRoute: AppMIdRoute,
   AppPIdRoute: AppPIdRoute,
+  AppPageIdRoute: AppPageIdRoute,
   AppRIdRoute: AppRIdRoute,
   ApiQrPlacementIdKindRoute: ApiQrPlacementIdKindRoute,
 }

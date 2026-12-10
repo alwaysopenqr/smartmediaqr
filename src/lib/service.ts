@@ -18,7 +18,7 @@ import {
   type IndexEntry, type MomentRow,
 } from "./moment-domain";
 import {
-  cleanDetails, generateCode, InputError, MEDIA_FIELDS, MEDIA_LABEL, parseDestination, parseExternalUrl, resolveDestination, untilOf, withoutEnd,
+  cleanDetails, forScan, generateCode, InputError, MEDIA_FIELDS, MEDIA_LABEL, parseDestination, parseExternalUrl, resolveDestination, untilOf, withoutEnd,
   type Account, type Campaign, type Destination, type Placement, type Role, type StoredDestination,
 } from "./domain";
 
@@ -650,11 +650,11 @@ export class Service {
       // An end time: the code carries both what it opens now and what follows, so the switch
       // happens on the scan Worker's clock at that moment, with nothing to run or forget.
       const next = withoutEnd(c.evergreen_destination ?? a.default_destination);
-      const after = next && next.kind !== "moment" ? next : { kind: "none" as const };
-      const stored: StoredDestination = { ...own, after, placementId: p.id, campaignId: c.id, version };
+      const after = next && next.kind !== "moment" ? forScan(next) : { kind: "none" as const };
+      const stored: StoredDestination = { ...forScan(own), after, placementId: p.id, campaignId: c.id, version };
       await this.codes.put(`p:${p.code}`, JSON.stringify(stored));
     } else if (destination) {
-      const stored: StoredDestination = { ...destination, placementId: p.id, campaignId: c.id, version };
+      const stored: StoredDestination = { ...forScan(destination), placementId: p.id, campaignId: c.id, version };
       await this.codes.put(`p:${p.code}`, JSON.stringify(stored));
     } else {
       // Nothing set anywhere: the scan Worker shows its default page (never a 404) and still counts the scan for this campaign.
