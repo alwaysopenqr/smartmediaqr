@@ -8,7 +8,7 @@ import { getPlacement, saveDestination } from "../../server/fns";
 
 export const Route = createFileRoute("/app/page/$id")({ loader: ({ params }) => getPlacement({ data: { id: params.id } }), component: PageEditor });
 
-type Draft = Record<"business" | "headline" | "body" | "photoUrl" | "photoAlt" | "accent" | "code" | "terms" | "endDay" | "phone" | "hours" | "linkLabel" | "linkUrl", string> & { type: PageType };
+type Draft = Record<"business" | "headline" | "body" | "photoUrl" | "photoAlt" | "accent" | "code" | "terms" | "endDay" | "phone" | "hours" | "linkLabel" | "linkUrl" | "actionUrl" | "actionLabel" | "startsLocal" | "venue" | "address" | "price" | "wasPrice" | "runtime" | "iosUrl" | "androidUrl", string> & { type: PageType };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** The offer's last day, as the date field shows it (the viewer's own zone). */
@@ -21,16 +21,30 @@ function draftOf(p: PageModel | undefined, business: string): Draft {
     type: p?.type ?? "offer", business: p?.business ?? business, headline: p?.headline ?? "", body: p?.body ?? "",
     photoUrl: p?.photoUrl ?? "", photoAlt: p?.photoAlt ?? "", accent: p?.accent ?? DEFAULT_ACCENT, code: p?.code ?? "", terms: p?.terms ?? "",
     endDay: "", phone: p?.phone ?? "", hours: p?.hours ?? "", linkLabel: p?.linkLabel ?? "", linkUrl: p?.linkUrl ?? "",
+    actionUrl: p?.actionUrl ?? "", actionLabel: p?.actionLabel ?? "", startsLocal: "", venue: p?.venue ?? "", address: p?.address ?? "",
+    price: p?.price ?? "", wasPrice: p?.wasPrice ?? "", runtime: p?.runtime ?? "", iosUrl: p?.iosUrl ?? "", androidUrl: p?.androidUrl ?? "",
   };
 }
-const modelInput = (d: Draft) => ({ ...d, ends: d.endDay ? endOfDay(d.endDay) : "" });
+/** An ISO time as a datetime-local value in the viewer's zone. */
+const localOf = (iso: string) => { const d = new Date(iso); return `${dayOf(iso)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const startOf = (local: string) => { const d = new Date(local); return Number.isNaN(d.getTime()) ? "" : d.toISOString(); };
+/** The event is written out in the zone of whoever sets it up: the advertiser is where the event is. */
+const modelInput = (d: Draft) => ({ ...d, ends: d.endDay ? endOfDay(d.endDay) : "", starts: d.startsLocal ? startOf(d.startsLocal) : "", zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+const HEADLINE_HINT: Record<PageType, string> = {
+  offer: "Two croissants for the price of one", call: "Burst pipe? We answer in two rings.", book: "A table by the wood oven, any night this week",
+  event: "The Night Market returns", shop: "The everyday canvas tote", video: "See the new model on the coast road", app: "Order ahead, skip the line",
+};
+const MAIN_FIELD: Partial<Record<PageType, { label: string; hint: string; button: string }>> = {
+  book: { label: "Your booking page", hint: "yourbusiness.com/reserve", button: "Book now" }, event: { label: "Where to get tickets (optional)", hint: "yourbusiness.com/tickets", button: "Get tickets" },
+  shop: { label: "Where to buy it", hint: "yourshop.com/product", button: "Buy now" }, video: { label: "The video's address", hint: "youtu.be/…", button: "Watch now" },
+};
 
 function PageEditor() {
   const { account, campaign, placement, role, scanUrl } = Route.useLoaderData();
   const saved = placement.destination?.kind === "page" ? placement.destination.page : undefined;
   const [draft, setDraft] = useState<Draft>(() => draftOf(saved, account.name));
   // The end day is shown in the viewer's zone, so it is filled in after the page loads.
-  useEffect(() => { if (saved?.ends) setDraft((d) => ({ ...d, endDay: dayOf(saved.ends!) })); }, [saved?.ends]);
+  useEffect(() => { setDraft((d) => ({ ...d, endDay: saved?.ends ? dayOf(saved.ends) : d.endDay, startsLocal: saved?.starts ? localOf(saved.starts) : d.startsLocal })); }, [saved?.ends, saved?.starts]);
   const [done, setDone] = useState(false);
   const save = useServerFn(saveDestination);
   const action = useAction<null>();
@@ -59,17 +73,17 @@ function PageEditor() {
           <fieldset disabled={!canEdit} className="grid gap-4">
             <div>
               <span className="label">What is the page for?</span>
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="What is the page for?">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="What is the page for?">
                 {PAGE_TYPES.map((t) => (
                   <button key={t} type="button" role="radio" aria-checked={draft.type === t} id={`type-${t}`}
-                    className={`min-h-11 rounded-xl border px-3 text-[15px] font-medium ${draft.type === t ? "border-signal bg-signal/10 text-white" : "border-line text-mute"}`}
+                    className={`min-h-11 rounded-xl border px-2 text-[14px] font-medium leading-tight ${draft.type === t ? "border-signal bg-signal/10 text-white" : "border-line text-mute"}`}
                     onClick={() => { setDraft((d) => ({ ...d, type: t })); setDone(false); }}>{PAGE_TYPE_LABEL[t]}</button>
                 ))}
               </div>
             </div>
             <Field id="pg-business" label="Business name" value={draft.business} onChange={set("business")} max={PAGE.business} />
             <Field id="pg-headline" label="Headline" value={draft.headline} onChange={set("headline")} max={PAGE.headline}
-              placeholder={draft.type === "offer" ? "Two croissants for the price of one" : "Burst pipe? We answer in two rings."} />
+              placeholder={HEADLINE_HINT[draft.type]} />
             <div>
               <label className="label" htmlFor="pg-body">A line or two more (optional)</label>
               <textarea id="pg-body" className="field" rows={2} maxLength={PAGE.body} value={draft.body} onChange={set("body")} />
@@ -93,7 +107,42 @@ function PageEditor() {
                 <Field id="pg-hours" label="When someone answers" value={draft.hours} onChange={set("hours")} max={PAGE.hours} placeholder="24 hours, every day" />
               </div>
             )}
-            <Field id="pg-photo" label="Your photo, by web address (optional)" value={draft.photoUrl} onChange={set("photoUrl")} max={2000} placeholder="https://yourbusiness.com/photo.jpg" inputMode="url" />
+            {MAIN_FIELD[draft.type] && (
+              <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+                <Field id="pg-action" label={MAIN_FIELD[draft.type]!.label} value={draft.actionUrl} onChange={set("actionUrl")} max={2000} placeholder={MAIN_FIELD[draft.type]!.hint} inputMode="url" />
+                <Field id="pg-action-label" label="Button text" value={draft.actionLabel} onChange={set("actionLabel")} max={PAGE.linkLabel} placeholder={MAIN_FIELD[draft.type]!.button} />
+              </div>
+            )}
+            {draft.type === "book" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="pg-hours" label="When you are open (optional)" value={draft.hours} onChange={set("hours")} max={PAGE.hours} placeholder="Tue to Sun, 5 to 10 PM" />
+                <Field id="pg-phone" label="Phone number (optional)" value={draft.phone} onChange={set("phone")} max={30} placeholder="(949) 555-0100" inputMode="tel" />
+              </div>
+            )}
+            {draft.type === "event" && (<>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="label" htmlFor="pg-starts">When it starts</label>
+                  <input id="pg-starts" type="datetime-local" className="field" value={draft.startsLocal} onChange={set("startsLocal")} />
+                </div>
+                <Field id="pg-venue" label="Venue" value={draft.venue} onChange={set("venue")} max={PAGE.venue} placeholder="Sample Fairgrounds" />
+              </div>
+              <Field id="pg-address" label="Address (for directions)" value={draft.address} onChange={set("address")} max={PAGE.address} placeholder="100 Fair Drive, Costa Mesa" />
+            </>)}
+            {draft.type === "shop" && (
+              <div className="grid grid-cols-2 gap-4">
+                <Field id="pg-price" label="Price" value={draft.price} onChange={set("price")} max={PAGE.price} placeholder="$48" />
+                <Field id="pg-was" label="Was (optional)" value={draft.wasPrice} onChange={set("wasPrice")} max={PAGE.price} placeholder="$60" />
+              </div>
+            )}
+            {draft.type === "video" && <Field id="pg-runtime" label="How long it runs (optional)" value={draft.runtime} onChange={set("runtime")} max={PAGE.runtime} placeholder="2 min" />}
+            {draft.type === "app" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="pg-ios" label="App Store address" value={draft.iosUrl} onChange={set("iosUrl")} max={2000} placeholder="apps.apple.com/app/…" inputMode="url" />
+                <Field id="pg-android" label="Google Play address" value={draft.androidUrl} onChange={set("androidUrl")} max={2000} placeholder="play.google.com/store/apps/…" inputMode="url" />
+              </div>
+            )}
+            <Field id="pg-photo" label={draft.type === "app" ? "Your app icon, by web address (optional)" : draft.type === "video" ? "A still from the video, by web address (optional)" : "Your photo, by web address (optional)"} value={draft.photoUrl} onChange={set("photoUrl")} max={2000} placeholder="https://yourbusiness.com/photo.jpg" inputMode="url" />
             {draft.photoUrl.trim() && <Field id="pg-alt" label="What the photo shows" value={draft.photoAlt} onChange={set("photoAlt")} max={PAGE.alt} />}
             <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto]">
               <Field id="pg-link" label="A button to your site (optional)" value={draft.linkUrl} onChange={set("linkUrl")} max={2000} placeholder="yourbusiness.com/menu" inputMode="url" />
@@ -119,6 +168,7 @@ function PageEditor() {
           <ErrorLine error={action.error} />
           <p className="text-[13px] text-mute">
             {draft.type === "offer" && draft.endDay ? "After the last day, this code moves on to the campaign's evergreen destination by itself. " : ""}
+            {draft.type === "event" && draft.startsLocal ? "Four hours after it starts, this code moves on to the campaign's evergreen destination by itself. " : ""}
             <Link to="/app/p/$id" params={{ id: placement.id }} className="underline underline-offset-4 hover:text-white">Back to the code</Link>
           </p>
         </form>

@@ -1,5 +1,5 @@
 import type { MediaProfile } from "../qr/matrix";
-import { parsePage, type PageModel } from "../pages/model";
+import { pageEnds, parsePage, type PageModel } from "../pages/model";
 import { renderPage } from "../pages/render";
 
 /** What a placement, a campaign's evergreen or an account's default can point to. */
@@ -61,8 +61,8 @@ export function parseDestination(input: unknown): Destination | null {
   if (d.kind === "page" && d.page != null) {
     // A landing page: the server renders it from the model, so nothing a browser sends becomes the page as it is.
     const { page } = parsePage(d.page);
-    // An offer's own end date is when the code moves on to the evergreen destination.
-    return { kind: "page", html: renderPage(page), page, ...parseUntil(page.type === "offer" ? page.ends : undefined) };
+    // The page's own end (an offer's last day, the end of an event) is when the code moves on to the evergreen destination.
+    return { kind: "page", html: renderPage(page), page, ...parseUntil(pageEnds(page)) };
   }
   const until = parseUntil(d.until);
   if (d.kind === "url" && typeof d.url === "string") return { kind: "url", url: parseExternalUrl(d.url), ...until };
