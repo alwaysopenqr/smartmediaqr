@@ -19,6 +19,14 @@ export class SupabaseDb implements Db {
     const rows = ok(await this.sb.from("account_members").select("role, created_at, accounts(*)").eq("user_id", userId).order("created_at"));
     return (rows as unknown as { role: Role; accounts: Account }[]).map((r) => ({ account: r.accounts, role: r.role }));
   }
+  async createClientAccount(name: string, parentId: string, userId: string) {
+    const account = (ok(await this.sb.from("accounts").insert({ name, parent_account_id: parentId }).select("*")) as Account[])[0]!;
+    const member = await this.sb.from("account_members").insert({ account_id: account.id, user_id: userId, role: "owner" }).select("account_id");
+    // Two writes: if the second fails, take the first back so no workspace is left without an owner.
+    if (member.error) { await this.sb.from("accounts").delete().eq("id", account.id); ok(member); }
+    ok(await this.sb.from("accounts").update({ kind: "agency" }).eq("id", parentId).select("id"));
+    return account;
+  }
   async createAccountWithOwner(name: string, userId: string) {
     return ok(await this.sb.rpc("create_account_with_owner", { p_name: name, p_user_id: userId })) as Account;
   }

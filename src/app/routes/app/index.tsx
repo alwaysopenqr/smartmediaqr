@@ -2,13 +2,14 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { QuickStart } from "../../components/quick-start";
+import { Workspaces } from "../../components/workspaces";
 import { DestinationEditor, ErrorLine, Shell, useAction } from "../../components/ui";
 import { createCampaign, createToken, getCampaigns, revokeToken } from "../../server/fns";
 
 export const Route = createFileRoute("/app/")({ loader: () => getCampaigns(), component: Campaigns });
 
 function Campaigns() {
-  const { account, role, campaigns, tokens, apiBase } = Route.useLoaderData();
+  const { account, role, campaigns, workspaces, tokens, apiBase } = Route.useLoaderData();
   const canEdit = role !== "viewer";
   const create = useServerFn(createCampaign);
   const action = useAction<string>();
@@ -53,6 +54,8 @@ function Campaigns() {
           ))}
         </ul>
       )}
+
+      <Workspaces list={workspaces} />
 
       <section className="panel mt-10 p-5">
         <h2 className="text-[17px] font-semibold">Account default</h2>

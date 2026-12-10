@@ -70,7 +70,18 @@ export async function signOut() {
 
 export const getCampaigns = () => { return read(async () => {
   const s = await service();
-  return { ...(await s.listCampaigns()), tokens: await s.listApiTokens(), apiBase: `${(await import("./context")).origin()}/api/v1` };
+  return { ...(await s.listCampaigns()), workspaces: await s.workspaces(), tokens: await s.listApiTokens(), apiBase: `${(await import("./context")).origin()}/api/v1` };
+}); };
+export const switchAccount = (input: unknown) => { const data = obj(input); return write(async () => {
+  const id = await (await service()).switchTo(data.id);
+  (await import("./context")).rememberAccount(id);
+  return null;
+}); };
+/** Makes the client's workspace and switches to it, so the next thing on screen is that client's first code. */
+export const createClient = (input: unknown) => { const data = obj(input); return write(async () => {
+  const account = await (await service()).createClient(data.name);
+  (await import("./context")).rememberAccount(account.id);
+  return null;
 }); };
 
 export const createToken = (input: unknown) => { const data = obj(input); return write(async () => (await service()).createApiToken(str(data.name), data.scopes)); };

@@ -31,7 +31,9 @@ export interface CodeStore {
 export class NotFoundError extends Error {}
 export class ForbiddenError extends Error {}
 
-export interface Session { userId: string; email: string }
+export interface Session { userId: string; email: string; /** The workspace the person last switched to, if any. */ accountId?: string }
+export interface Workspace { id: string; name: string; role: Role; client: boolean; current: boolean }
+export const WORKSPACES = { maxClients: 200 } as const;
 
 export type OperatorLive = ReturnType<typeof operatorState>;
 /** How the app reaches a channel on the scan Worker. The write key travels only here, server to server. */
@@ -93,7 +95,9 @@ export class Service {
   /** The caller's account; the first sign-in creates one. */
   async account(): Promise<{ account: Account; role: Role }> {
     const mine = await this.db.memberships(this.session.userId);
-    if (mine[0]) return mine[0];
+    // The workspace they switched to, if they still belong to it; else their first.
+    const chosen = mine.find((m) => m.account.id === this.session.accountId) ?? mine[0];
+    if (chosen) return chosen;
     const name = this.session.email.split("@")[0]?.slice(0, 80) || "My account";
     return { account: await this.db.createAccountWithOwner(`${name}'s account`, this.session.userId), role: "owner" };
   }
@@ -103,6 +107,33 @@ export class Service {
     if (!m) throw new NotFoundError("Not found.");
     if (write && m.role === "viewer") throw new ForbiddenError("Your role can view but not change this.");
     return m.account;
+  }
+
+  /** Every workspace this person belongs to: their own first, then clients by name. */
+  async workspaces(): Promise<Workspace[]> {
+    const { account } = await this.account();
+    const mine = await this.db.memberships(this.session.userId);
+    return mine.map((m) => ({ id: m.account.id, name: m.account.name, role: m.role, client: !!m.account.parent_account_id, current: m.account.id === account.id }))
+      .sort((a, b) => Number(a.client) - Number(b.client) || a.name.localeCompare(b.name));
+  }
+  /** Checks the person belongs to that workspace; the caller then remembers the choice. */
+  async switchTo(accountId: unknown): Promise<string> {
+    const mine = await this.db.memberships(this.session.userId);
+    const m = typeof accountId === "string" ? mine.find((x) => x.account.id === accountId) : undefined;
+    if (!m) throw new NotFoundError("Not found.");
+    return m.account.id;
+  }
+  /** A separate workspace for one client: its own campaigns, codes, results and default. Nothing is shared between clients. */
+  async createClient(nameInput: unknown): Promise<Account> {
+    const name = requireName(typeof nameInput === "string" ? nameInput : "");
+    const mine = await this.db.memberships(this.session.userId);
+    // Clients hang off the person's own (non-client) workspace, whichever one they are looking at.
+    const home = mine.find((m) => !m.account.parent_account_id && m.role === "owner");
+    if (!home) throw new ForbiddenError("Only the owner of an account can add clients.");
+    const clients = mine.filter((m) => m.account.parent_account_id === home.account.id);
+    if (clients.some((m) => m.account.name.toLowerCase() === name.toLowerCase())) throw new InputError("You already have a client with that name.");
+    if (clients.length >= WORKSPACES.maxClients) throw new InputError("That is the most clients one account holds for now.");
+    return this.db.createClientAccount(name, home.account.id, this.session.userId);
   }
 
   async listCampaigns() {

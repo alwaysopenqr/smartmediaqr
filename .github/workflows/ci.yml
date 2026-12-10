@@ -6,12 +6,19 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # A normal run takes about three minutes. A hung package mirror should fail fast, not hold the PR for hours.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: sudo apt-get update && sudo apt-get install -y poppler-utils ffmpeg ghostscript
+      - name: Install poppler, ffmpeg and ghostscript
+        timeout-minutes: 6
+        run: |
+          APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=60"
+          sudo apt-get $APT update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get $APT install -y --no-install-recommends poppler-utils ffmpeg ghostscript
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run test

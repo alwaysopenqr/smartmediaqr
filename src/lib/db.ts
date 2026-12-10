@@ -26,6 +26,8 @@ export interface Db {
   /** Returns the existing channel when the campaign already has one. */
   createLiveChannel(c: Pick<LiveChannel, "id" | "account_id" | "campaign_id" | "read_key" | "write_key" | "created_by">): Promise<LiveChannel>;
   memberships(userId: string): Promise<{ account: Account; role: Role }[]>;
+  /** A client workspace under an agency account, owned by the person who made it. The parent becomes an agency. */
+  createClientAccount(name: string, parentId: string, userId: string): Promise<Account>;
   createAccountWithOwner(name: string, userId: string): Promise<Account>;
   setAccountDefault(accountId: string, d: Destination | null): Promise<void>;
   campaigns(accountId: string): Promise<(Campaign & { placement_count: number })[]>;
@@ -91,6 +93,13 @@ export class MemoryDb implements Db {
 
   async memberships(userId: string) {
     return this.members.filter((m) => m.user_id === userId).map((m) => ({ account: this.accounts.find((a) => a.id === m.account_id)!, role: m.role }));
+  }
+  async createClientAccount(name: string, parentId: string, userId: string) {
+    const account: Account = { id: crypto.randomUUID(), name, kind: "advertiser", default_destination: null, parent_account_id: parentId };
+    this.accounts.push(account);
+    this.members.push({ account_id: account.id, user_id: userId, role: "owner" });
+    const parent = this.accounts.find((a) => a.id === parentId); if (parent) parent.kind = "agency";
+    return { ...account };
   }
   async createAccountWithOwner(name: string, userId: string) {
     const account: Account = { id: crypto.randomUUID(), name, kind: "advertiser", default_destination: null };
