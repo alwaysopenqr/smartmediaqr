@@ -61,7 +61,7 @@ contacting creators or merchants, anything in StorefrontQR.
 - [x] Read-only transparent overlay URL (`/live/o/{read key}`) for OBS or a partner feed: it only reads, hides the card after 5 s without a connection, and shows nothing for an unknown key. Proven in a headless browser on staging; not yet in OBS itself.
 - [x] Owned-player demo (`/live/player/{id}`, staging only): a stage with its own clock and no footage shows each moment's card from the playback time. Scrubbing either way, the gap between moments, an out-of-date timeline, a missing timeline and malformed data all tested; publish refuses operator mistakes.
 - [ ] The same timeline in a real video player with footage, and on a kiosk or sign.
-- [ ] Placement analytics by channel, daypart, issue and venue. Print and billboard exports unchanged.
+- [x] Placement analytics by channel, daypart, issue and venue: a placement is counted from the moment it is created (its code carries its campaign even with no destination), and results group TV by station, daypart and market, print by publication and issue, billboards by operator and location. Hosted 2026-12-10: 5, 2 and 1 requests to three TV codes showed as KTLA 6 / KABC 2 and Early news 7 / Late news 1. Print and billboard exports unchanged.
 
 ## D. Accounts, measurement, commercial (test mode)
 

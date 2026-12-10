@@ -17,7 +17,7 @@ export interface Placement {
 }
 
 /** What the scan Worker reads from KV under `p:{code}`. Keep in step with src/scan-worker/handler.ts. */
-export type StoredDestination = Destination & { placementId: string; campaignId: string; version: number };
+export type StoredDestination = (Destination | { kind: "none" }) & { placementId: string; campaignId: string; version: number };
 
 // No 0/O, 1/l/I: a code may be read aloud or typed from a spec sheet.
 const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";

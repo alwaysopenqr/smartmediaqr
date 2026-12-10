@@ -34,6 +34,8 @@ export interface Env {
 export type StoredDestination =
   | { kind: "page"; html: string; placementId?: string; campaignId?: string; version?: number }
   | { kind: "url"; url: string; placementId?: string; campaignId?: string; version?: number }
+  /** A placement with no destination anywhere yet: it opens the default page, and its scans still count for its campaign. */
+  | { kind: "none"; placementId?: string; campaignId?: string; version?: number }
   | MomentEntry;
 
 const CODE = /^\/([A-Za-z0-9]{4,12})\/?$/;
@@ -214,11 +216,14 @@ export default {
 
     const code = CODE.exec(path)?.[1];
     let dest: StoredDestination | null = null;
+    /** Set when the code is a real placement that has no destination: it is logged as that placement. */
+    let owner: StoredDestination | null = null;
     let source = "placement";
     try {
       if (code) dest = await env.CODES.get<StoredDestination>(`p:${code}`, { type: "json", cacheTtl: KV_CACHE_TTL });
+      if (dest?.kind === "none") { owner = dest; dest = null; }
       if (!dest) {
-        // Unknown or unpublished code: the account-wide default, then the built-in page.
+        // Unknown code, or a placement with nothing set: the default, then the built-in page.
         source = "default";
         dest = await env.CODES.get<StoredDestination>("default", { type: "json", cacheTtl: KV_CACHE_TTL });
         if (!dest) source = "last-resort";
@@ -235,7 +240,7 @@ export default {
       dest = null; source = "last-resort"; // the moment's snapshot is missing: still a page, never a 404
     }
     const res = respond(dest as Exclude<StoredDestination, MomentEntry> | null, env, head);
-    if (code) ctx.waitUntil(Promise.resolve().then(() => logScan(req, env, code, dest, source)).catch(() => {}));
+    if (code) ctx.waitUntil(Promise.resolve().then(() => logScan(req, env, code, owner ?? dest, source)).catch(() => {}));
     return res;
   },
 } satisfies ExportedHandler<Env>;

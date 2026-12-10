@@ -16,6 +16,7 @@ const num = (n: number) => n.toLocaleString("en-US");
 const count = (c: Count) => (typeof c === "number" ? num(c) : "under 5");
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const tapsTotal = (s: Summary) => Object.values(s.total.taps).reduce((a, b) => a + b, 0);
+const MEDIA_NAMES: Record<string, string> = { tv: "TV", print: "Print", ooh: "Billboards", other: "Other" };
 const TAP_NAMES: Record<string, string> = { directions: "Directions", call: "Call", order: "Order", book: "Book", menu: "Menu", website: "Website", buy: "Buy", learn: "Learn", save: "Save" };
 
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
@@ -153,6 +154,20 @@ function ResultsPage() {
                 ))}
               </ul>
             </section>
+          )}
+
+          {data.groups.length > 0 && (
+            <div className="mt-8 grid gap-6 md:grid-cols-2">
+              {data.groups.map((g) => (
+                <section key={`${g.media}-${g.key}`}>
+                  <h2 className="text-[17px] font-semibold">{MEDIA_NAMES[g.media] ?? g.media}: by {g.label.toLowerCase()}</h2>
+                  <table className="mt-2 w-full text-left text-[14px]">
+                    <thead className="text-[13px] text-mute"><tr><th className="py-1 font-medium">{g.label}</th><th className="py-1 text-right font-medium">Placements</th><th className="py-1 text-right font-medium">Requests</th></tr></thead>
+                    <tbody>{g.rows.map((r) => <tr key={r.value} className="border-t border-white/10"><td className={r.value === "Not set" ? "py-1.5 text-mute" : "py-1.5"}>{r.value}</td><td className="py-1.5 text-right tabular-nums">{num(r.placements)}</td><td className="py-1.5 text-right tabular-nums">{num(r.arrivals)}</td></tr>)}</tbody>
+                  </table>
+                </section>
+              ))}
+            </div>
           )}
 
           <div className="mt-8 grid gap-6 md:grid-cols-2">
