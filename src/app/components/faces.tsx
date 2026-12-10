@@ -43,7 +43,7 @@ function FacePlot({ faces }: { faces: (Face & { lat: number; lng: number })[] })
   );
 }
 
-export function BillboardFaces({ faces }: { faces: Face[] }) {
+export function BillboardFaces({ faces, links = true }: { faces: Face[]; links?: boolean }) {
   const placed = faces.filter((f): f is Face & { lat: number; lng: number } => f.lat != null && f.lng != null);
   const missing = faces.length - placed.length;
   return (
@@ -57,7 +57,7 @@ export function BillboardFaces({ faces }: { faces: Face[] }) {
           <tbody>
             {faces.map((f) => (
               <tr key={f.id} className="border-t border-white/10">
-                <td className="py-1.5 pr-3"><Link to="/app/p/$id" params={{ id: f.id }} className="hover:underline">{f.name}</Link>{f.operator && <span className="ml-2 text-[12px] text-mute">{f.operator}</span>}</td>
+                <td className="py-1.5 pr-3">{links ? <Link to="/app/p/$id" params={{ id: f.id }} className="hover:underline">{f.name}</Link> : f.name}{f.operator && <span className="ml-2 text-[12px] text-mute">{f.operator}</span>}</td>
                 <td className={f.location ? "py-1.5 pr-3" : "py-1.5 pr-3 text-mute"}>{f.location || "Not set"}</td>
                 <td className="py-1.5 text-right tabular-nums">{num(f.arrivals)}</td>
                 <td className="py-1.5 pl-4">{f.lat != null && f.lng != null ? <a className="text-signal hover:underline" href={`https://www.google.com/maps?q=${f.lat},${f.lng}`} target="_blank" rel="noreferrer noopener">Open in Maps<span className="sr-only"> (opens a new tab)</span></a> : <span className="text-mute">Not set</span>}</td>

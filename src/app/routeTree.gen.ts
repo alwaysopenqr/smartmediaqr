@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppReviewRouteImport } from './routes/app/review'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as RTokenRouteImport } from './routes/r.$token'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as AppCIdRouteImport } from './routes/app/c.$id'
 import { Route as AppLiveIdRouteImport } from './routes/app/live.$id'
@@ -39,6 +40,11 @@ const AppReviewRoute = AppReviewRouteImport.update({
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
   path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RTokenRoute = RTokenRouteImport.update({
+  id: '/r/$token',
+  path: '/r/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
@@ -81,6 +87,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/r/$token': typeof RTokenRoute
   '/app/': typeof AppIndexRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/app/c/$id': typeof AppCIdRoute
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/r/$token': typeof RTokenRoute
   '/app': typeof AppIndexRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/app/c/$id': typeof AppCIdRoute
@@ -108,6 +116,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/r/$token': typeof RTokenRoute
   '/app/': typeof AppIndexRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/app/c/$id': typeof AppCIdRoute
@@ -123,6 +132,7 @@ export interface FileRouteTypes {
     | '/'
     | '/app/review'
     | '/auth/callback'
+    | '/r/$token'
     | '/app/'
     | '/api/v1/$'
     | '/app/c/$id'
@@ -136,6 +146,7 @@ export interface FileRouteTypes {
     | '/'
     | '/app/review'
     | '/auth/callback'
+    | '/r/$token'
     | '/app'
     | '/api/v1/$'
     | '/app/c/$id'
@@ -149,6 +160,7 @@ export interface FileRouteTypes {
     | '/'
     | '/app/review'
     | '/auth/callback'
+    | '/r/$token'
     | '/app/'
     | '/api/v1/$'
     | '/app/c/$id'
@@ -163,6 +175,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppReviewRoute: typeof AppReviewRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  RTokenRoute: typeof RTokenRoute
   AppIndexRoute: typeof AppIndexRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   AppCIdRoute: typeof AppCIdRoute
@@ -201,6 +214,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/callback'
       fullPath: '/auth/callback'
       preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/r/$token': {
+      id: '/r/$token'
+      path: '/r/$token'
+      fullPath: '/r/$token'
+      preLoaderRoute: typeof RTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/$': {
@@ -259,6 +279,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppReviewRoute: AppReviewRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  RTokenRoute: RTokenRoute,
   AppIndexRoute: AppIndexRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   AppCIdRoute: AppCIdRoute,

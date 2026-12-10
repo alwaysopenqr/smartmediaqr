@@ -94,8 +94,33 @@ describe("campaign results", () => {
     const c = await james.createCampaign("Dumpling crawl");
     const p = await james.createPlacement(c.id, { name: "KTLA 6pm", media: "tv", details: {} });
     const t = new MemoryTally(); store.set(c.id, t);
-    return { db, as, james, c, p, t, setDown: (v: boolean) => { down = v; } };
+    return { db, as, james, c, p, t, gateway, setDown: (v: boolean) => { down = v; } };
   }
+  it("a report link shows the same numbers without a sign-in, to that campaign only, until it is turned off", async () => {
+    const w = await world();
+    w.t.add("2026-12-10T18", point({ code: w.p.code })); w.t.add("2026-12-10T18", point({ code: w.p.code }));
+    expect(await w.james.reportLink(w.c.id)).toBeNull();
+    const link = await w.james.createReportLink(w.c.id);
+    expect(link.token).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    // Turning it on twice gives the same link.
+    expect((await w.james.createReportLink(w.c.id)).token).toBe(link.token);
+    const shared = await Service.sharedReport(w.db, w.gateway, link.token, 28, NOW, "UTC");
+    const own = await w.james.results(w.c.id, 28, NOW, "UTC");
+    expect(shared.name).toBe("Dumpling crawl");
+    expect(shared.results).toEqual(own);
+    expect(shared.results.total.total.qrPathArrivals).toBe(2);
+    // A wrong, malformed or missing token is Not found, and so is another campaign's id used as a token.
+    for (const bad of ["x".repeat(32), link.token.slice(0, 31) + (link.token.endsWith("A") ? "B" : "A"), "", null, w.c.id, "'; drop table x; --"]) await expect(Service.sharedReport(w.db, w.gateway, bad, 28, NOW)).rejects.toThrow("Not found.");
+    // Another account can neither read, make nor turn off this campaign's link.
+    const other = w.as("mallory"); await other.account();
+    await expect(other.reportLink(w.c.id)).rejects.toThrow();
+    await expect(other.createReportLink(w.c.id)).rejects.toThrow();
+    await expect(other.deleteReportLink(w.c.id)).rejects.toThrow();
+    // Off: the old address stops working at once; a new link is a different address.
+    await w.james.deleteReportLink(w.c.id);
+    await expect(Service.sharedReport(w.db, w.gateway, link.token, 28, NOW)).rejects.toThrow("Not found.");
+    expect((await w.james.createReportLink(w.c.id)).token).not.toBe(link.token);
+  });
   it("lists billboard faces with their position and requests, most requests first, and no faces for a TV-only campaign", async () => {
     const w = await world();
     expect((await w.james.results(w.c.id, 7, NOW)).faces).toEqual([]);

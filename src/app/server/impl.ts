@@ -167,8 +167,15 @@ export const getLive = (input: unknown) => { const data = obj(input); return rea
 export const getResults = (input: unknown) => { const data = obj(input); return read(async () => {
   const s = await service();
   const [view, me, results, airings] = [await s.campaign(str(data.id)), await s.account(), await s.results(str(data.id), Number(data.days) || 28, new Date(), str(data.tz) || "UTC"), await s.airingReport(str(data.id))];
-  return { campaign: { id: view.campaign.id, name: view.campaign.name }, account: view.account, role: me.role, hasTv: view.placements.some((p) => p.media === "tv"), ...results, airings };
+  return { campaign: { id: view.campaign.id, name: view.campaign.name }, account: view.account, role: me.role, hasTv: view.placements.some((p) => p.media === "tv"), ...results, airings, share: await s.reportLink(str(data.id)) };
 }); };
+export const createReportLink = (input: unknown) => { const data = obj(input); return write(async () => (await service()).createReportLink(str(data.id))); };
+export const deleteReportLink = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).deleteReportLink(str(data.id)); return null; }); };
+/** The public report page. A wrong or switched-off link is a plain 404. */
+export const getSharedReport = async (input: unknown) => { const data = obj(input);
+  try { const { sharedReport } = await import("./context"); return await sharedReport(data.token, Number(data.days) || 28, str(data.tz) || "UTC"); }
+  catch (e) { if (e instanceof NotFoundError || e instanceof NoDatabaseError) throw notFound(); throw e; }
+};
 export const createPlacementsBatch = (input: unknown) => { const data = obj(input); return write(async () => (await service()).createPlacementsBatch(str(data.campaignId), data.rows)); };
 export const uploadAirings = (input: unknown) => { const data = obj(input); return write(async () => (await service()).uploadAirings(str(data.id), data.text, data.zone)); };
 export const clearAirings = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).clearAirings(str(data.id)); return null; }); };

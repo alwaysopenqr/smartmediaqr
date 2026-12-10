@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CodeTakenError, ConflictError, type ApiToken, type Db, type LiveChannel } from "./db";
+import { CodeTakenError, ConflictError, type ApiToken, type Db, type LiveChannel, type ReportLink } from "./db";
 import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
 import type { Moment } from "../moments/types";
 import type { Outcome } from "./metrics";
@@ -115,6 +115,15 @@ export class SupabaseDb implements Db {
     return fresh.length;
   }
   async deleteAirings(campaignId: string) { ok(await this.sb.from("airings").delete().eq("campaign_id", campaignId).select("id")); }
+  async reportLinkByCampaign(campaignId: string) { return (ok(await this.sb.from("report_links").select("*").eq("campaign_id", campaignId).limit(1)) as ReportLink[])[0] ?? null; }
+  async reportLinkByToken(token: string) { return (ok(await this.sb.from("report_links").select("*").eq("token", token).limit(1)) as ReportLink[])[0] ?? null; }
+  async createReportLink(row: Pick<ReportLink, "account_id" | "campaign_id" | "token" | "created_by">) {
+    // Two taps at once: the unique campaign_id keeps one row, and both callers get it.
+    const res = await this.sb.from("report_links").upsert(row, { onConflict: "campaign_id", ignoreDuplicates: true }).select("*");
+    const made = (ok(res) as ReportLink[])[0];
+    return made ?? (await this.reportLinkByCampaign(row.campaign_id))!;
+  }
+  async deleteReportLink(campaignId: string) { ok(await this.sb.from("report_links").delete().eq("campaign_id", campaignId).select("id")); }
 
   async liveChannelByCampaign(campaignId: string) {
     return ok(await this.sb.from("live_channels").select("*").eq("campaign_id", campaignId).maybeSingle()) as LiveChannel | null;
