@@ -4,6 +4,9 @@ import type { EdgeGeo } from "../moments/markets";
 import { renderMoment } from "../moments/render";
 import type { Moment } from "../moments/types";
 import { buildView } from "../moments/view";
+import { LIVE, type operatorState } from "../live/state";
+import { overlayCard } from "../overlay/card";
+import { cardSpecFor } from "../overlay/pack";
 import { API_SCOPES, CodeTakenError, ConflictError, type Db } from "./db";
 import {
   assembleMoment, cleanDraft, cleanIndexEdit, cleanIndexInput, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
@@ -25,12 +28,26 @@ export class ForbiddenError extends Error {}
 
 export interface Session { userId: string; email: string }
 
+export type OperatorLive = ReturnType<typeof operatorState>;
+/** How the app reaches a channel on the scan Worker. The write key travels only here, server to server. */
+export interface LiveGateway {
+  read(channelId: string, writeKey: string): Promise<OperatorLive>;
+  command(channelId: string, writeKey: string, body: unknown): Promise<{ ok: boolean; conflict: boolean; error?: string; state: OperatorLive }>;
+}
+export interface LiveView {
+  /** Null until someone opens the channel. */
+  overlayPath: string | null;
+  /** Null when the channel could not be reached; the screen then disables its buttons. */
+  state: OperatorLive | null;
+  moments: { id: string; label: string; code: string; ready: boolean; why?: string }[];
+}
+
 /**
  * Every dashboard action. Each one finds the caller's membership first; a
  * row in another account is reported as not found, never as forbidden.
  */
 export class Service {
-  constructor(private db: Db, private codes: CodeStore, private session: Session) {}
+  constructor(private db: Db, private codes: CodeStore, private session: Session, private live?: LiveGateway) {}
 
   /** The caller's account; the first sign-in creates one. */
   async account(): Promise<{ account: Account; role: Role }> {
@@ -261,6 +278,67 @@ export class Service {
   }
 
   /** Loads the three demo fixtures into the index as approved, labelled samples. Skips what is already there. */
+  private async liveCampaign(campaignId: string, write: boolean) {
+    const campaign = /^[0-9a-f-]{36}$/.test(campaignId) ? await this.db.campaign(campaignId) : null;
+    if (!campaign) throw new NotFoundError("Not found.");
+    await this.can(campaign.account_id, write);
+    return campaign;
+  }
+
+  /** What the operator screen shows. Never includes the write key. */
+  async liveView(campaignId: string): Promise<LiveView> {
+    await this.liveCampaign(campaignId, false);
+    const channel = await this.db.liveChannelByCampaign(campaignId);
+    const rows = (await this.db.momentsByCampaign(campaignId)).sort((a, b) => a.draft.startSec - b.draft.startSec);
+    const moments = rows.map((r) => {
+      const why = !(r.published_version > 0 && r.published_hash) ? "Not published yet" : r.published?.status !== "active" ? "Paused or retired" : r.draft.linkOnly ? "Link only" : undefined;
+      return { id: r.id, label: r.draft.label, code: r.video_code, ready: !why, ...(why ? { why } : {}) };
+    });
+    let state: OperatorLive | null = null;
+    if (channel && this.live) { try { state = await this.live.read(channel.id, channel.write_key); } catch { state = null; } }
+    return { overlayPath: channel ? `/live/o/${channel.read_key}` : null, state, moments };
+  }
+
+  /** Creates the campaign's channel, or registers the existing one again. Safe to repeat. */
+  async openLiveChannel(campaignId: string): Promise<void> {
+    const campaign = await this.liveCampaign(campaignId, true);
+    const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const channel = (await this.db.liveChannelByCampaign(campaignId)) ?? (await this.db.createLiveChannel({
+      id: crypto.randomUUID(), account_id: campaign.account_id, campaign_id: campaignId, read_key: hex(16), write_key: hex(32), created_by: this.session.userId,
+    }));
+    // The scan Worker keeps only a hash of the write key.
+    await this.codes.put(`lc:${channel.id}`, JSON.stringify({ writeHash: await sha256(channel.write_key), readKey: channel.read_key }));
+    await this.codes.put(`lr:${channel.read_key}`, JSON.stringify({ channelId: channel.id }));
+  }
+
+  /**
+   * Show a published moment's card, hide it, or keep it up longer. Every
+   * command names the sequence number the operator's screen was showing, so
+   * a stale screen or a second operator cannot overwrite what is on air.
+   */
+  async liveCommand(campaignId: string, input: unknown, scanBase: string): Promise<{ ok: boolean; conflict: boolean; error?: string; state: OperatorLive }> {
+    await this.liveCampaign(campaignId, true);
+    const channel = await this.db.liveChannelByCampaign(campaignId);
+    if (!channel || !this.live) throw new InputError("Open the live channel first.");
+    const d = (input ?? {}) as Record<string, unknown>;
+    if (!Number.isInteger(d.expectSeq)) throw new InputError("Reload the screen and try again.");
+    const ttlSec = Number.isFinite(d.ttlSec) ? Math.min(LIVE.maxTtlSec, Math.max(LIVE.minTtlSec, Math.floor(d.ttlSec as number))) : LIVE.defaultTtlSec;
+    let body: Record<string, unknown>;
+    if (d.type === "hide") body = { type: "hide", expectSeq: d.expectSeq };
+    else if (d.type === "extend") body = { type: "extend", expectSeq: d.expectSeq, ttlSec };
+    else if (d.type === "show") {
+      const row = typeof d.momentId === "string" ? await this.db.moment(d.momentId) : null;
+      // Only this campaign's own published, active moments can go on air.
+      if (!row || row.campaign_id !== campaignId) throw new NotFoundError("Not found.");
+      if (!(row.published_version > 0 && row.published_hash) || row.published?.status !== "active") throw new InputError("Publish this moment before showing it.");
+      if (row.draft.linkOnly) throw new InputError("This moment is link only and has no on-screen code.");
+      const card = overlayCard(cardSpecFor(scanBase, row));
+      body = { type: "show", expectSeq: d.expectSeq, code: row.video_code, label: row.draft.label, svg: card.svg, width: card.width, height: card.height, ttlSec };
+    } else throw new InputError("Unknown command.");
+    try { return await this.live.command(channel.id, channel.write_key, body); }
+    catch { throw new InputError("The live channel could not be reached. Nothing changed; check the screen and try again."); }
+  }
+
   /** A reviewer corrects an entry's facts. Like approval, this changes no live page: each creator publishes when ready. */
   async editIndexEntry(id: string, input: unknown): Promise<IndexEntry> {
     await this.reviewer();

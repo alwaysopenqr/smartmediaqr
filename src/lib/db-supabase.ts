@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CodeTakenError, ConflictError, type ApiToken, type Db } from "./db";
+import { CodeTakenError, ConflictError, type ApiToken, type Db, type LiveChannel } from "./db";
 import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
 import type { Moment } from "../moments/types";
 import type { Outcome } from "./metrics";
@@ -99,6 +99,15 @@ export class SupabaseDb implements Db {
   }
   async updateIndexResult(id: string, result: IndexEntry["result"], by: string) {
     ok(await this.sb.from("index_entries").update({ result, reviewed_by: by, reviewed_at: new Date().toISOString() }).eq("id", id).select("id"));
+  }
+
+  async liveChannelByCampaign(campaignId: string) {
+    return ok(await this.sb.from("live_channels").select("*").eq("campaign_id", campaignId).maybeSingle()) as LiveChannel | null;
+  }
+  async createLiveChannel(c: Pick<LiveChannel, "id" | "account_id" | "campaign_id" | "read_key" | "write_key" | "created_by">) {
+    // Two people opening the channel at once: the first insert wins and both get that one.
+    const made = await this.sb.from("live_channels").upsert(c, { onConflict: "campaign_id", ignoreDuplicates: true }).select("*").maybeSingle();
+    return (ok(made) as LiveChannel | null) ?? (await this.liveChannelByCampaign(c.campaign_id))!;
   }
 
   async createApiToken(t: Pick<ApiToken, "account_id" | "name" | "token_hash" | "scopes" | "created_by">) {

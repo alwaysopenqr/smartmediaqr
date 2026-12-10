@@ -155,6 +155,16 @@ export const getReview = () => { return read(async () => {
 
 export const reviewEntry = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).reviewIndexEntry(str(data.id), str(data.decision), str(data.note)); return null; }); };
 
+export const getLive = (input: unknown) => { const data = obj(input); return read(async () => {
+  const s = await service();
+  const [view, me, live] = [await s.campaign(str(data.id)), await s.account(), await s.liveView(str(data.id))];
+  return { campaign: { id: view.campaign.id, name: view.campaign.name }, account: view.account, role: me.role, scanBase: env.SCAN_BASE_URL, ...live };
+}); };
+
+export const openLive = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).openLiveChannel(str(data.id)); return null; }); };
+
+export const liveCommand = (input: unknown) => { const data = obj(input); return write(async () => (await service()).liveCommand(str(data.id), data.command, env.SCAN_BASE_URL)); };
+
 export const editEntry = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).editIndexEntry(str(data.id), data.edit); return null; }); };
 
 export const seedDemo = () => { return write(async () => (await service()).seedDemoIndex()); };
