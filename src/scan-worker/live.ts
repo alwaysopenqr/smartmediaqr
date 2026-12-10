@@ -1,4 +1,5 @@
 import { overlayPage } from "../live/overlay-page";
+import { playerDemoPage } from "../player/demo-page";
 import { operatorState, publicState, type Applied, type LiveState } from "../live/state";
 
 // Live channels on the scan Worker. A channel is registered by the signed-in
@@ -9,7 +10,7 @@ import { operatorState, publicState, type Applied, type LiveState } from "../liv
 
 /** What the router needs from a channel's object. The real one is in live-object.ts. */
 export interface ChannelStub { read(): Promise<LiveState>; command(input: unknown): Promise<Applied> }
-export interface LiveEnv { CODES: KVNamespace; LIVE?: { idFromName(name: string): unknown; get(id: never): ChannelStub } }
+export interface LiveEnv { CODES: KVNamespace; SIMULATE?: string; LIVE?: { idFromName(name: string): unknown; get(id: never): ChannelStub } }
 /** `lc:{channelId}`: the write key's hash. `lr:{readKey}`: which channel a read key opens. */
 export interface ChannelRecord { writeHash: string; readKey: string }
 
@@ -33,6 +34,18 @@ function same(a: string, b: string): boolean {
 export async function handleLive(req: Request, env: LiveEnv): Promise<Response | null> {
   const url = new URL(req.url);
   if (!url.pathname.startsWith("/live/")) return null;
+  // Timelines for players we control. Published by the app under `t:{id}`; read-only here.
+  const tl = /^\/live\/(t|player)\/([A-Za-z0-9_-]{4,64})\/?$/.exec(url.pathname);
+  if (tl) {
+    if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+    if (tl[1] === "player") {
+      // The stand-in player is a staging demo, not a product page.
+      if (env.SIMULATE !== "on") return json(404, { error: "No such live route." });
+      return new Response(playerDemoPage(`/live/t/${tl[2]}`), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'" } });
+    }
+    const timeline = await env.CODES.get(`t:${tl[2]}`, { type: "json", cacheTtl: 30 });
+    return timeline ? json(200, timeline) : json(404, { error: "No such timeline." });
+  }
   if (!env.LIVE) return json(503, { error: "Live overlays are not set up here." });
 
   const read = READ.exec(url.pathname);
