@@ -282,3 +282,20 @@ describe("booking and event demos on the same engine", () => {
     expect(a.html).not.toMatch(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov) \d{1,2}, 20\d\d/);
   });
 });
+
+describe("scan page accessibility rules", () => {
+  it("has one h1, no empty paragraphs, a 44px city link and room for focus above the fixed bar, on every demo", async () => {
+    const { FIXTURES } = await import("../../fixtures");
+    for (const f of Object.values(FIXTURES)) {
+      for (const geo of [{ city: "Irvine", regionCode: "CA", country: "US" }, { city: "Denver", regionCode: "CO", country: "US" }, { city: "Boise", regionCode: "ID", country: "US" }]) {
+        const html = renderMoment(buildView(f.moment, { geo, at: new Date("2026-12-10T21:00:00Z") }), { path: "/X", carry: "" });
+        expect(html.match(/<h1/g)).toHaveLength(1);
+        expect(html).not.toMatch(/<p[^>]*>\s*<\/p>/);
+        expect(html).toContain('<html lang="en">');
+        expect(html).toContain("scroll-padding-bottom:120px");
+        expect(html).toContain(".where a{display:inline-flex;align-items:center;min-height:44px");
+        expect(html).toContain("a:focus-visible{outline:3px solid");
+      }
+    }
+  });
+});

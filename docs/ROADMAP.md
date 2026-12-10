@@ -49,7 +49,9 @@ contacting creators or merchants, anything in StorefrontQR.
 - [x] Scoped API (`/api/v1/moments`): bearer tokens bound to one account with read / write / publish permissions; create and edit a draft, validate, preview, export assets, explicit publish; retried creates return the first answer; 120 requests a minute per token (migration `20261211100000_api_tokens.sql`, local only).
 - [ ] API export jobs with status, for rendered video (needs the renderer).
 - [x] Edge page store keyed by code + exact published data + market + how it was resolved + minute (`src/scan-worker/page-cache.ts`). Built, tested for city isolation, and **left off** (`EDGE_CACHE` unset): on staging, 300 requests each from a cloud container, building per request measured p50 38 ms / p95 63–72 ms and the store measured p50 52–54 ms / p95 82–111 ms. The store costs more than the render it saves. Turn it on only if a later page gets expensive to build, and measure again first.
-- [ ] Checks: keyboard, contrast, reduced motion, hero stable on refresh; cold/warm p50/p95; iPhone and Android on Wi-Fi and mobile data.
+- [x] Checks on staging, headless browser (`scripts/checks/scan-page-a11y.mjs`, nine pages at 320/390/430): text contrast at least 4.5:1, every link at least 44 px high, one h1, a visible focus ring on every link, focus never hidden under the fixed bar, no smooth scrolling with reduced motion, no sideways scroll. The photo caption sits on a gradient the script cannot measure; by hand its worst case is about 8:1. A refresh returns byte-identical HTML, so the hero does not shift.
+- [x] Cold and warm timing from a cloud container (`scripts/checks/scan-cold-warm.mjs`): first request per code right after a deploy 153–386 ms (6 requests); warm p50 38 ms, p95 71 ms (120 requests). Not a phone on a mobile network.
+- [ ] iPhone and Android on Wi-Fi and mobile data; a screen reader pass (VoiceOver, TalkBack). Needs real devices.
 
 ## C. Live and owned players
 
