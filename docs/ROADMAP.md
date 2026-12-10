@@ -81,7 +81,7 @@ contacting creators or merchants, anything in StorefrontQR.
 
 - [x] "Will it scan?" check: printed size against scan distance, and on-screen size and seconds for TV and video overlays (`src/qr/scannability.ts`). Starting rules of thumb; not yet tuned by device tests, and the screen says so.
 - [ ] Device tests to tune those rules: printed codes at three sizes scanned at the promised distances, and a code filmed on a TV.
-- [ ] CSV bulk placement create.
+- [x] CSV bulk placement create (`src/lib/bulk.ts`, campaign screen): up to 200 rows, read in the browser, sent 8 at a time, all-or-nothing validation, a retry skips rows already created.
 - [ ] Spec sheet PDF per placement; EPS export.
 
 ## Known limits today

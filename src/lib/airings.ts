@@ -47,12 +47,13 @@ export function daypart(hour: number): string {
   return hour < 5 ? "Overnight" : hour < 9 ? "Early morning" : hour < 16 ? "Daytime" : hour < 19 ? "Early fringe" : hour < 23 ? "Prime" : "Late";
 }
 
-function splitCsvLine(line: string): string[] {
+/** Splits on commas and tabs, or on `only` when the file is known to use one of them. */
+export function splitCsvLine(line: string, only?: "," | "\t"): string[] {
   const out: string[] = []; let cur = "", quoted = false;
   for (let i = 0; i < line.length; i++) {
     const c = line[i]!;
     if (quoted) { if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') quoted = false; else cur += c; }
-    else if (c === '"') quoted = true; else if (c === "," || c === "\t") { out.push(cur); cur = ""; } else cur += c;
+    else if (c === '"') quoted = true; else if (only ? c === only : c === "," || c === "\t") { out.push(cur); cur = ""; } else cur += c;
   }
   out.push(cur);
   return out.map((s) => s.trim());

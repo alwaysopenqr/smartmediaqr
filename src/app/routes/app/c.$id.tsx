@@ -1,3 +1,4 @@
+import { BulkPlacements } from "../../components/bulk-placements";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
@@ -71,6 +72,7 @@ function CampaignPage() {
       </section>
 
       {canEdit && <NewPlacement campaignId={campaign.id} />}
+      {canEdit && <BulkPlacements campaignId={campaign.id} />}
 
       <section className="panel mt-10 p-5">
         <h2 className="text-[17px] font-semibold">Evergreen destination</h2>
