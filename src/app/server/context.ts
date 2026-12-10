@@ -49,7 +49,10 @@ export async function service(): Promise<Service> {
   const session = await currentSession();
   if (!session) throw hasDatabase() || localMode() ? new SignedOutError("Sign in first.") : new NoDatabaseError("The database is not connected yet.");
   let db: Db;
-  if (localMode()) db = g.__smqrLocalDb ??= new MemoryDb();
+  if (localMode()) {
+    db = g.__smqrLocalDb ??= new MemoryDb();
+    (db as MemoryDb).reviewers.add(session.userId); // local dev only: the one local user reviews the index too
+  }
   else db = new SupabaseDb(createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } }));
   return new Service(db, { put: (k, v) => env.CODES.put(k, v), delete: (k) => env.CODES.delete(k) }, session);
 }

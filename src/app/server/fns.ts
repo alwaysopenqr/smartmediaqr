@@ -17,3 +17,12 @@ export const getPlacement = createServerFn({ method: "GET" }).validator(raw).han
 export const createCampaign = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createCampaign(data));
 export const createPlacement = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createPlacement(data));
 export const saveDestination = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.saveDestination(data));
+export const createMoment = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createMoment(data));
+export const getMoment = createServerFn({ method: "GET" }).validator(raw).handler(({ data }) => impl.getMoment(data));
+export const saveMoment = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.saveMoment(data));
+export const publishMoment = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.publishMoment(data));
+export const previewMoment = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.previewMoment(data));
+export const suggestEntry = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.suggestEntry(data));
+export const getReview = createServerFn({ method: "GET" }).handler(() => impl.getReview());
+export const reviewEntry = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.reviewEntry(data));
+export const seedDemo = createServerFn({ method: "POST" }).handler(() => impl.seedDemo());

@@ -53,6 +53,7 @@ export function ErrorLine({ error }: { error: string | null }) {
 
 export function describeDestination(d: Destination | null): string {
   if (!d) return "Nothing set";
+  if (d.kind === "moment") return d.entry === "video" ? "Moment (on-video code)" : "Moment (description link)";
   return d.kind === "url" ? d.url.replace(/^https:\/\//, "").replace(/\/$/, "") : "SmartMediaQR page";
 }
 

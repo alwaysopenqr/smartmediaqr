@@ -89,7 +89,7 @@ export interface MomentEntry {
   kind: "moment";
   momentId: string;
   /** Stable per entry, so the QR and the chapter link are counted apart. */
-  entryId: string;
+  entryId?: string;
   entry: "video" | "description";
   placementId?: string;
   campaignId?: string;

@@ -11,8 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AppReviewRouteImport } from './routes/app/review'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as AppCIdRouteImport } from './routes/app/c.$id'
+import { Route as AppMIdRouteImport } from './routes/app/m.$id'
 import { Route as AppPIdRouteImport } from './routes/app/p.$id'
 import { Route as ApiQrPlacementIdKindRouteImport } from './routes/api/qr.$placementId.$kind'
 
@@ -26,6 +28,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/app/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppReviewRoute = AppReviewRouteImport.update({
+  id: '/app/review',
+  path: '/app/review',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
   path: '/auth/callback',
@@ -34,6 +41,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
 const AppCIdRoute = AppCIdRouteImport.update({
   id: '/app/c/$id',
   path: '/app/c/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppMIdRoute = AppMIdRouteImport.update({
+  id: '/app/m/$id',
+  path: '/app/m/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppPIdRoute = AppPIdRouteImport.update({
@@ -49,26 +61,32 @@ const ApiQrPlacementIdKindRoute = ApiQrPlacementIdKindRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/app/': typeof AppIndexRoute
   '/app/c/$id': typeof AppCIdRoute
+  '/app/m/$id': typeof AppMIdRoute
   '/app/p/$id': typeof AppPIdRoute
   '/api/qr/$placementId/$kind': typeof ApiQrPlacementIdKindRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/app': typeof AppIndexRoute
   '/app/c/$id': typeof AppCIdRoute
+  '/app/m/$id': typeof AppMIdRoute
   '/app/p/$id': typeof AppPIdRoute
   '/api/qr/$placementId/$kind': typeof ApiQrPlacementIdKindRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/app/': typeof AppIndexRoute
   '/app/c/$id': typeof AppCIdRoute
+  '/app/m/$id': typeof AppMIdRoute
   '/app/p/$id': typeof AppPIdRoute
   '/api/qr/$placementId/$kind': typeof ApiQrPlacementIdKindRoute
 }
@@ -76,34 +94,42 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/app/review'
     | '/auth/callback'
     | '/app/'
     | '/app/c/$id'
+    | '/app/m/$id'
     | '/app/p/$id'
     | '/api/qr/$placementId/$kind'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/app/review'
     | '/auth/callback'
     | '/app'
     | '/app/c/$id'
+    | '/app/m/$id'
     | '/app/p/$id'
     | '/api/qr/$placementId/$kind'
   id:
     | '__root__'
     | '/'
+    | '/app/review'
     | '/auth/callback'
     | '/app/'
     | '/app/c/$id'
+    | '/app/m/$id'
     | '/app/p/$id'
     | '/api/qr/$placementId/$kind'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppReviewRoute: typeof AppReviewRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AppIndexRoute: typeof AppIndexRoute
   AppCIdRoute: typeof AppCIdRoute
+  AppMIdRoute: typeof AppMIdRoute
   AppPIdRoute: typeof AppPIdRoute
   ApiQrPlacementIdKindRoute: typeof ApiQrPlacementIdKindRoute
 }
@@ -124,6 +150,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/review': {
+      id: '/app/review'
+      path: '/app/review'
+      fullPath: '/app/review'
+      preLoaderRoute: typeof AppReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/callback': {
       id: '/auth/callback'
       path: '/auth/callback'
@@ -136,6 +169,13 @@ declare module '@tanstack/react-router' {
       path: '/app/c/$id'
       fullPath: '/app/c/$id'
       preLoaderRoute: typeof AppCIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/m/$id': {
+      id: '/app/m/$id'
+      path: '/app/m/$id'
+      fullPath: '/app/m/$id'
+      preLoaderRoute: typeof AppMIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/p/$id': {
@@ -157,9 +197,11 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppReviewRoute: AppReviewRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AppIndexRoute: AppIndexRoute,
   AppCIdRoute: AppCIdRoute,
+  AppMIdRoute: AppMIdRoute,
   AppPIdRoute: AppPIdRoute,
   ApiQrPlacementIdKindRoute: ApiQrPlacementIdKindRoute,
 }

@@ -1,0 +1,222 @@
+import { MARKETS, marketById } from "../moments/markets";
+import type { ActionType, Deal, Link, Moment, MomentStatus, Result } from "../moments/types";
+import { validateMoment } from "../moments/validate";
+import { InputError, parseExternalUrl } from "./domain";
+
+/** What the creator edits. Nothing here reaches a scan until it is published. */
+export interface MomentDraft {
+  label: string;
+  action: ActionType;
+  /** Does the answer depend on where the viewer is? */
+  local: boolean;
+  startSec: number;
+  endSec: number;
+  /** The exact dish, item, venue or destination, in the creator's words. Matched to the reviewed index by name or alias. */
+  subject: string;
+  videoTitle: string;
+  creator?: string;
+  /** An already published video, to identify it. Never fetched. */
+  videoUrl?: string;
+  originalReference?: Moment["originalReference"];
+  evergreen?: Link;
+  deal?: Deal;
+  status: MomentStatus;
+  cardLabel?: string;
+  cardHint?: string;
+}
+
+export interface MomentRow {
+  id: string; account_id: string; campaign_id: string;
+  draft: MomentDraft;
+  /** The snapshot scans read. Null until the first publish. */
+  published: Moment | null;
+  published_version: number;
+  /** Hash of the published content, set once the scan store holds it. */
+  published_hash: string | null;
+  published_at: string | null;
+  video_placement_id: string; video_code: string;
+  description_placement_id: string; description_code: string;
+  created_at: string; updated_at: string;
+}
+
+export type ReviewStatus = "pending" | "approved" | "rejected";
+/** One reviewed fact: this exact item at this exact place (or a route, product or guide), with its evidence. */
+export interface IndexEntry {
+  id: string;
+  subject: string; aliases: string[];
+  /** A supported market id, or null for an answer that is the same everywhere. */
+  market: string | null;
+  result: Result;
+  status: ReviewStatus;
+  account_id: string | null; submitted_by: string | null;
+  reviewed_by: string | null; reviewed_at: string | null; review_note: string | null;
+  created_at: string;
+}
+
+export const ACTION_LABEL: Record<ActionType, string> = {
+  find_nearby: "Find nearby", visit_featured: "Visit the featured place", shop: "Shop", book: "Book", learn: "Learn", save: "Save",
+};
+
+const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+/** Soup dumplings match xiao long bao (a reviewed alias), not every dumpling. Exact names only. */
+export const matchesSubject = (subject: string, e: Pick<IndexEntry, "subject" | "aliases">) => {
+  const s = norm(subject);
+  return !!s && (norm(e.subject) === s || e.aliases.some((a) => norm(a) === s));
+};
+
+const t = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const opt = (v: string) => v || undefined;
+const iso = (v: unknown) => { const s = t(v, 40); return s && !Number.isNaN(Date.parse(s)) ? new Date(s).toISOString() : undefined; };
+
+/** "2:14", "1:02:03" or plain seconds. */
+export function parseStamp(input: unknown): number {
+  if (typeof input === "number" && Number.isFinite(input)) return Math.max(0, Math.floor(input));
+  const s = t(input, 12);
+  if (!/^\d{1,5}(:[0-5]?\d){0,2}$/.test(s)) throw new InputError("Write times like 2:14.");
+  return s.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+}
+export const stamp = (sec: number) => (sec >= 3600 ? `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}` : `${Math.floor(sec / 60)}`) + `:${String(sec % 60).padStart(2, "0")}`;
+
+const VIDEO_HOSTS = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com|tiktok\.com|instagram\.com|twitch\.tv)$/;
+
+/** Cleans whatever the form or the API sent. Publish-first: only the shape is enforced here; publish checks the rest. */
+export function cleanDraft(input: unknown, base: MomentDraft): MomentDraft {
+  const d = (input ?? {}) as Record<string, unknown>;
+  const has = (k: string) => Object.prototype.hasOwnProperty.call(d, k);
+  const out: MomentDraft = { ...base };
+  if (has("label")) out.label = t(d.label, 80);
+  if (has("action")) {
+    if (!(t(d.action, 20) in ACTION_LABEL)) throw new InputError("Choose what the moment leads to.");
+    out.action = d.action as ActionType;
+  }
+  if (has("local")) out.local = d.local === true;
+  if (has("start")) out.startSec = parseStamp(d.start);
+  if (has("end")) out.endSec = parseStamp(d.end);
+  if (has("subject")) out.subject = t(d.subject, 80);
+  if (has("videoTitle")) out.videoTitle = t(d.videoTitle, 80);
+  if (has("creator")) out.creator = opt(t(d.creator, 80));
+  if (has("videoUrl")) {
+    const v = t(d.videoUrl, 300);
+    if (!v) out.videoUrl = undefined;
+    else {
+      const url = parseExternalUrl(v);
+      if (!VIDEO_HOSTS.test(new URL(url).hostname)) throw new InputError("Paste a link to the published video (YouTube, Vimeo, TikTok, Instagram or Twitch).");
+      out.videoUrl = url;
+    }
+  }
+  if (has("status")) {
+    if (!["active", "paused", "retired"].includes(t(d.status, 10))) throw new InputError("Unknown status.");
+    out.status = d.status as MomentStatus;
+  }
+  if (has("originalReference")) {
+    const r = (d.originalReference ?? {}) as Record<string, unknown>;
+    const name = t(r.name, 80);
+    out.originalReference = name ? { name, where: opt(t(r.where, 80)), note: opt(t(r.note, 240)), url: t(r.url, 300) ? parseExternalUrl(t(r.url, 300)) : undefined, closedOn: /^\d{4}-\d{2}-\d{2}$/.test(t(r.closedOn, 10)) ? t(r.closedOn, 10) : undefined } : undefined;
+  }
+  if (has("evergreen")) {
+    const e = (d.evergreen ?? {}) as Record<string, unknown>;
+    const url = t(e.url, 300);
+    out.evergreen = url ? { label: t(e.label, 80) || "Watch the full video", url: parseExternalUrl(url) } : undefined;
+  }
+  if (has("deal")) {
+    const g = (d.deal ?? {}) as Record<string, unknown>;
+    const text = t(g.text, 240);
+    out.deal = text ? { text, startsAt: iso(g.startsAt), endsAt: iso(g.endsAt), state: g.state === "paused" || g.state === "sold_out" ? g.state : undefined } : undefined;
+  }
+  if (has("cardLabel")) out.cardLabel = opt(t(d.cardLabel, 22));
+  if (has("cardHint")) out.cardHint = opt(t(d.cardHint, 26));
+  if (out.endSec <= out.startSec) out.endSec = out.startSec + 15;
+  return out;
+}
+
+export function newDraft(label: string, videoTitle: string): MomentDraft {
+  return { label, action: "find_nearby", local: true, startSec: 0, endSec: 15, subject: "", videoTitle, status: "active" };
+}
+
+/**
+ * The snapshot a publish would store: the draft plus every approved index
+ * entry that matches its subject. Pending and rejected entries never appear.
+ * Preview and publish both build exactly this.
+ */
+export function assembleMoment(row: Pick<MomentRow, "id">, draft: MomentDraft, index: IndexEntry[], version: number): Moment {
+  const matched = index.filter((e) => e.status === "approved" && matchesSubject(draft.subject, e))
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+  const result = (e: IndexEntry): Result => ({ ...e.result, id: e.id });
+  const markets: Record<string, Result[]> = {};
+  if (draft.local) {
+    for (const m of MARKETS) markets[m.id] = [];
+    for (const e of matched) if (e.market && marketById(e.market)) markets[e.market]!.push(result(e));
+  }
+  const aliases = [...new Set(matched.flatMap((e) => [e.subject, ...e.aliases]))].filter((a) => norm(a) !== norm(draft.subject)).slice(0, 8);
+  return {
+    id: row.id, version, status: draft.status, label: draft.label, action: draft.action, local: draft.local,
+    campaign: { title: draft.videoTitle, ...(draft.creator ? { creator: draft.creator } : {}) },
+    timeRange: { startSec: draft.startSec, endSec: draft.endSec },
+    subject: { canonical: draft.subject, aliases },
+    ...(draft.originalReference ? { originalReference: draft.originalReference } : {}),
+    ...(draft.evergreen ? { evergreen: draft.evergreen } : {}),
+    ...(draft.deal ? { deal: draft.deal } : {}),
+    markets,
+    ...(draft.local ? {} : { results: matched.filter((e) => !e.market).map(result) }),
+    ...(matched.some((e) => e.result.synthetic) ? { synthetic: true } : {}),
+  };
+}
+
+/** Problems that stop a publish, as sentences for the creator. */
+export function publishProblems(m: Moment): string[] {
+  const out: string[] = [];
+  if (!m.label) out.push("Give the moment a label.");
+  if (!m.subject.canonical) out.push("Say what the moment is about (the dish, item, place or destination).");
+  if (!m.campaign.title) out.push("Add the video's title.");
+  if (out.length) return out;
+  return validateMoment(m).map((e) => e[0]!.toUpperCase() + e.slice(1) + ".");
+}
+
+/** Things worth fixing that never block a publish. */
+export function publishWarnings(m: Moment): string[] {
+  const out: string[] = [];
+  const count = m.local ? Object.values(m.markets).flat().filter((r) => !r.itemRemovedOn).length : (m.results ?? []).filter((r) => !r.itemRemovedOn).length;
+  if (count === 0) out.push(m.evergreen ? "No reviewed match yet: viewers see your evergreen link and the original reference." : "No reviewed match and no evergreen link yet: viewers see only the chapter's context.");
+  if (!m.evergreen) out.push("Add an evergreen link, the step that still works after everything else changes.");
+  if (m.deal && !m.deal.endsAt) out.push("The deal has no end date, so the page cannot say when it ended.");
+  return out;
+}
+
+/** Stable hash of the content, ignoring the version number. Equal hash means nothing to publish. */
+export async function momentHash(m: Moment): Promise<string> {
+  const stable = (v: unknown): unknown => Array.isArray(v) ? v.map(stable) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, stable((v as Record<string, unknown>)[k])])) : v;
+  const bytes = new TextEncoder().encode(JSON.stringify(stable({ ...m, version: 0 })));
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A suggested index entry from a creator. Always pending until a reviewer approves it. */
+export function cleanIndexInput(input: unknown): Pick<IndexEntry, "subject" | "aliases" | "market" | "result"> {
+  const d = (input ?? {}) as Record<string, unknown>;
+  const subject = t(d.subject, 80), name = t(d.name, 80), item = t(d.item, 80), source = t(d.source, 80);
+  if (!subject || !name || !item) throw new InputError("Give the subject, the place or product name, and the exact item.");
+  if (!source) throw new InputError("Say where this was checked (for example: the restaurant's own menu page).");
+  const market = t(d.market, 30) || null;
+  if (market && !marketById(market)) throw new InputError("That area is not supported yet.");
+  const type = (["place", "item", "route", "guide", "event"] as const).find((x) => x === d.type) ?? "place";
+  const actions: Result["actions"] = {};
+  for (const k of ["site", "menu", "directions", "order", "book", "buy", "manual"] as const) {
+    const v = t((d.actions as Record<string, unknown> | undefined)?.[k], 300);
+    if (v) actions[k] = parseExternalUrl(v);
+  }
+  const zone = t(d.timeZone, 40) || "America/Los_Angeles";
+  try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); } catch { throw new InputError("Unknown time zone."); }
+  return {
+    subject, market,
+    aliases: (Array.isArray(d.aliases) ? d.aliases : t(d.aliases, 300).split(",")).map((a) => t(a, 60)).filter(Boolean).slice(0, 12),
+    result: {
+      id: "pending", name, branch: opt(t(d.branch, 80)), type,
+      item: { name: item, detail: opt(t(d.detail, 240)), price: opt(t(d.price, 20)) },
+      match: d.match === "close" ? "close" : "exact", matchLabel: opt(t(d.matchLabel, 30)),
+      source, verifiedOn: /^\d{4}-\d{2}-\d{2}$/.test(t(d.verifiedOn, 10)) ? t(d.verifiedOn, 10) : new Date().toISOString().slice(0, 10),
+      timeZone: zone,
+      // No photo is taken from anywhere: an illustration until a permitted photo is supplied.
+      photo: { kind: "illustration", palette: ["#3b4a5a", "#9fb3c8"] },
+      actions,
+    },
+  };
+}

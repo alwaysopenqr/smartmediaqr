@@ -118,7 +118,7 @@ ${removed ? `<div class="pad">${removed}</div>` : ""}`;
     cta = key ? `<a class="cta" href="${esc(actionHref(ctx, r.result, key))}" rel="nofollow">${esc(labelFor(r.result, key))}${isPlace(r.result) && r.open.state === "closed" && r.open.opens ? `<small>Opens ${esc(r.open.opens)}</small>` : ""}</a>` : evergreen;
   } else if (v.kind === "no_match") {
     const wider = v.marketsWithMatches.filter((x) => x.id !== v.market?.id);
-    main = `<div class="pad top"><h1>No verified ${esc(m.subject.canonical.toLowerCase())}${v.market ? ` near ${esc(v.market.name)}` : ""} yet</h1>
+    main = `<div class="pad top"><h1>No verified match for ${esc(m.subject.canonical)}${v.market ? ` near ${esc(v.market.name)}` : ""} yet</h1>
 <p>We only show ${m.local ? "places where this exact item has been checked. We have not confirmed one here" : "what has been checked against its source. Nothing is confirmed for this chapter"}, and we will not guess.</p>
 ${v.removed.map((x) => `<p class="note">${esc(x.name)} used to offer it and no longer does.</p>`).join("")}
 ${wider.length ? `<h2>Try a wider area</h2><ul class="cities">${wider.map((x) => `<li><a href="${esc(cityHref(ctx, x.id))}">${esc(x.name)}, ${esc(x.region)}</a></li>`).join("")}</ul>` : ""}</div>`;
