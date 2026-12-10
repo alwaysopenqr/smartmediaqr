@@ -8,7 +8,8 @@ import { LIVE, type operatorState } from "../live/state";
 import { overlayCard } from "../overlay/card";
 import { cardSpecFor } from "../overlay/pack";
 import { API_SCOPES, CodeTakenError, ConflictError, type Db } from "./db";
-import { hourOf, toScanEvents, type TallyRow } from "../tally/buckets";
+import { hourOf, TALLY, toScanEvents, type MinuteRows, type TallyRow } from "../tally/buckets";
+import { airingLift, AIRINGS, parseAiringLog, type LiftReport } from "./airings";
 import { summarize, type Summary } from "./metrics";
 import {
   assembleMoment, cleanDraft, cleanIndexEdit, cleanIndexInput, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
@@ -33,7 +34,17 @@ export interface Session { userId: string; email: string }
 export type OperatorLive = ReturnType<typeof operatorState>;
 /** How the app reaches a channel on the scan Worker. The write key travels only here, server to server. */
 /** Reads a campaign's hourly counts from the scan Worker. */
-export interface ResultsGateway { read(campaignId: string, sinceHour: string): Promise<TallyRow[]> }
+export interface ResultsGateway {
+  read(campaignId: string, sinceHour: string): Promise<TallyRow[]>;
+  minutes(campaignId: string, sinceMinute: string): Promise<MinuteRows>;
+}
+export interface AiringView {
+  /** Airings saved for this campaign. */
+  count: number;
+  /** Null when there are no airings or the counts could not be read. */
+  report: LiftReport | null;
+  available: boolean;
+}
 export const RESULT_WINDOWS = [7, 28, 90] as const;
 /** The placement details worth comparing, per media type. */
 const GROUP_BY: Record<string, string[]> = { tv: ["station", "daypart", "market"], print: ["publication", "issue"], ooh: ["operator", "location"], other: ["channel"] };
@@ -359,6 +370,37 @@ export class Service {
       placements: ordinary.map((p) => ({ id: p.id, name: p.name, media: p.media, code: p.code, arrivals: perCode.get(p.code) ?? 0 })),
       daily: [...days_].map(([day, v]) => ({ day, ...v })),
     };
+  }
+
+  /** Reads an airing log and saves it. Nothing is saved unless every row reads cleanly. */
+  async uploadAirings(campaignId: string, text: unknown, zone: unknown): Promise<{ added: number; skipped: number; total: number }> {
+    const campaign = await this.liveCampaign(campaignId, true);
+    const z = typeof zone === "string" ? zone : "";
+    const rows = parseAiringLog(typeof text === "string" ? text : "", z);
+    const have = (await this.db.airingsByCampaign(campaignId)).length;
+    if (have + rows.length > AIRINGS.maxRows) throw new InputError(`A campaign holds up to 2,000 airings. This one has ${have}; remove the old log first or upload fewer rows.`);
+    const added = await this.db.addAirings(rows.map((r) => ({ account_id: campaign.account_id, campaign_id: campaignId, station: r.station, aired_at: r.airedAt, spot_seconds: r.spotSeconds, zone: z, created_by: this.session.userId })));
+    return { added, skipped: rows.length - added, total: have + added };
+  }
+
+  async clearAirings(campaignId: string): Promise<void> {
+    await this.liveCampaign(campaignId, true);
+    await this.db.deleteAirings(campaignId);
+  }
+
+  /** Requests after each saved airing, against the hour before it, on the placements that name its station. */
+  async airingReport(campaignId: string, now = new Date()): Promise<AiringView> {
+    await this.liveCampaign(campaignId, false);
+    const airings = await this.db.airingsByCampaign(campaignId);
+    if (!airings.length) return { count: 0, report: null, available: true };
+    const oldest = Math.max(Date.parse(airings[0]!.aired_at) - 2 * 3_600_000, now.getTime() - TALLY.minuteDays * 86_400_000);
+    let minutes: MinuteRows;
+    try { if (!this.tally) throw new Error("no counts"); minutes = await this.tally.minutes(campaignId, new Date(oldest).toISOString().slice(0, 16)); }
+    catch { return { count: airings.length, report: null, available: false }; }
+    const tv = (await this.db.placementsByCampaign(campaignId)).filter((p) => p.media === "tv");
+    const codes = (station: string) => tv.filter((p) => (p.details.station ?? "").trim().toLowerCase() === station.trim().toLowerCase()).map((p) => p.code);
+    const report = airingLift(airings.map((a) => ({ station: a.station, airedAt: a.aired_at, spotSeconds: a.spot_seconds, zone: a.zone })), minutes.rows, codes, { zone: "UTC", now, countingSince: minutes.since ? `${minutes.since}:00.000Z` : null });
+    return { count: airings.length, report, available: true };
   }
 
   /** What the operator screen shows. Never includes the write key. */

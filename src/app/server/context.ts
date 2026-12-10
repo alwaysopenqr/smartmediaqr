@@ -13,7 +13,7 @@ export interface AppEnv {
   /** The scan Worker, for live channel commands. Absent where it is not bound; plain fetch is used then. */
   SCAN?: { fetch(req: Request): Promise<Response> };
   /** The scan Worker's private entrypoint: hourly counts for the results screen. */
-  SCAN_INTERNAL?: { tally(campaignId: string, sinceHour: string): Promise<import("../../tally/buckets").TallyRow[]> };
+  SCAN_INTERNAL?: { tally(campaignId: string, sinceHour: string): Promise<import("../../tally/buckets").TallyRow[]>; minutes(campaignId: string, sinceMinute: string): Promise<import("../../tally/buckets").MinuteRows> };
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
@@ -61,7 +61,7 @@ export async function service(): Promise<Service> {
   else db = new SupabaseDb(createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } }));
   const live = httpLiveGateway((req) => (env.SCAN ? env.SCAN.fetch(req) : fetch(req)), env.SCAN_BASE_URL);
   // Counts are read over a private service binding; without it the results screen says they are unavailable.
-  const tally = env.SCAN_INTERNAL ? { read: (id: string, since: string) => env.SCAN_INTERNAL!.tally(id, since) } : undefined;
+  const tally = env.SCAN_INTERNAL ? { read: (id: string, since: string) => env.SCAN_INTERNAL!.tally(id, since), minutes: (id: string, since: string) => env.SCAN_INTERNAL!.minutes(id, since) } : undefined;
   return new Service(db, { put: (k, v) => env.CODES.put(k, v), delete: (k) => env.CODES.delete(k) }, session, live, tally);
 }
 

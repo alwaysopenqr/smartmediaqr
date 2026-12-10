@@ -87,7 +87,7 @@ describe("campaign results", () => {
   async function world() {
     const db = new MemoryDb(), kv = new Map<string, string>(), store = new Map<string, MemoryTally>();
     let down = false;
-    const gateway = { read: async (id: string, since: string) => { if (down) throw new Error("down"); return store.get(id)?.read(since) ?? []; } };
+    const gateway = { read: async (id: string, since: string) => { if (down) throw new Error("down"); return store.get(id)?.read(since) ?? []; }, minutes: async (id: string, since: string) => { if (down) throw new Error("down"); return store.get(id)?.readMinutes(since) ?? { since: null, rows: [] }; } };
     const as = (userId: string) => new Service(db, { put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k) }, { userId, email: `${userId}@example.com` }, undefined, gateway);
     const james = as("james");
     await james.account();
@@ -140,6 +140,33 @@ describe("campaign results", () => {
     s.kv.set("default", JSON.stringify({ kind: "url", url: "https://example.com/default" }));
     expect((await s.hit(`/${p.code}`)).headers.get("location")).toBe("https://example.com/default");
     expect(tally.get(c.id)!.read("2000-01-01T00")[0]!.n).toBe(2);
+  });
+  it("airing log: saved once, compared on the station's own placements, refused for a viewer and another account", async () => {
+    const w = await world();
+    const ktla = await w.james.createPlacement(w.c.id, { name: "KTLA early", media: "tv", details: { station: "ktla" } });
+    const T = Date.parse("2026-12-10T02:05:00Z"), at = (m: number) => new Date(T + m * 60_000).toISOString().slice(0, 16);
+    w.t.add(at(-300), point({ code: ktla.code })); // counting began five hours earlier
+    for (const [m, n] of [[-40, 1], [1, 6], [4, 3]] as const) for (let i = 0; i < n; i++) w.t.add(at(m), point({ code: ktla.code }));
+    w.t.add(at(2), point({ code: ktla.code, bot: true })); w.t.add(at(2), point({ code: w.p.code }));
+    const log = "station,airtime,length\nKTLA,2026-12-09 18:05,30\nKCAL,2026-12-09 19:00,30\n";
+    expect(await w.james.uploadAirings(w.c.id, log, "America/Los_Angeles")).toEqual({ added: 2, skipped: 0, total: 2 });
+    expect(await w.james.uploadAirings(w.c.id, log, "America/Los_Angeles")).toEqual({ added: 0, skipped: 2, total: 2 });
+    const v = await w.james.airingReport(w.c.id, NOW);
+    expect(v.count).toBe(2);
+    expect(v.report!.airings[0]).toMatchObject({ station: "KTLA", local: "Wed Dec 9, 6:05 PM", daypart: "Early fringe", after: 9, expected: 0.2, lift: 8.8 });
+    expect(v.report!.airings[1]!.note).toMatch(/No TV placement/);
+    await expect(w.james.uploadAirings(w.c.id, "station,airtime\nKTLA,nonsense", "America/Los_Angeles")).rejects.toThrow(/Row 2/);
+    expect((await w.james.airingReport(w.c.id, NOW)).count).toBe(2);
+    await w.as("mallory").account();
+    await expect(w.as("mallory").airingReport(w.c.id, NOW)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(w.as("mallory").uploadAirings(w.c.id, log, "UTC")).rejects.toBeInstanceOf(NotFoundError);
+    w.db.members.push({ account_id: w.c.account_id, user_id: "vera", role: "viewer" });
+    await expect(w.as("vera").uploadAirings(w.c.id, log, "UTC")).rejects.toThrow(/view/i);
+    expect((await w.as("vera").airingReport(w.c.id, NOW)).count).toBe(2);
+    w.setDown(true);
+    expect(await w.james.airingReport(w.c.id, NOW)).toMatchObject({ count: 2, report: null, available: false });
+    await w.james.clearAirings(w.c.id);
+    expect((await w.james.airingReport(w.c.id, NOW)).count).toBe(0);
   });
   it("says the counts are unavailable instead of showing zeros", async () => {
     const w = await world(); w.setDown(true);

@@ -163,9 +163,11 @@ export const getLive = (input: unknown) => { const data = obj(input); return rea
 
 export const getResults = (input: unknown) => { const data = obj(input); return read(async () => {
   const s = await service();
-  const [view, results] = [await s.campaign(str(data.id)), await s.results(str(data.id), Number(data.days) || 28)];
-  return { campaign: { id: view.campaign.id, name: view.campaign.name }, account: view.account, ...results };
+  const [view, me, results, airings] = [await s.campaign(str(data.id)), await s.account(), await s.results(str(data.id), Number(data.days) || 28), await s.airingReport(str(data.id))];
+  return { campaign: { id: view.campaign.id, name: view.campaign.name }, account: view.account, role: me.role, hasTv: view.placements.some((p) => p.media === "tv"), ...results, airings };
 }); };
+export const uploadAirings = (input: unknown) => { const data = obj(input); return write(async () => (await service()).uploadAirings(str(data.id), data.text, data.zone)); };
+export const clearAirings = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).clearAirings(str(data.id)); return null; }); };
 
 export const openLive = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).openLiveChannel(str(data.id)); return null; }); };
 
