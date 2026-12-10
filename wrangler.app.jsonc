@@ -10,7 +10,11 @@
     { "binding": "CODES", "id": "7cdadd5f21e6475e9222ecf693737dc0" }
   ],
   // Live channel commands go to the scan Worker over a service binding.
-  "services": [{ "binding": "SCAN", "service": "smartmediaqr-scan-staging" }],
+  "services": [
+    { "binding": "SCAN", "service": "smartmediaqr-scan-staging" },
+    // Private entrypoint, not reachable from the internet: hourly counts for the results screen.
+    { "binding": "SCAN_INTERNAL", "service": "smartmediaqr-scan-staging", "entrypoint": "Internal" }
+  ],
   "vars": {
     "SCAN_BASE_URL": "https://smartmediaqr-scan-staging.calm-snow-089c.workers.dev"
   }

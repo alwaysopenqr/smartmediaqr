@@ -7,6 +7,7 @@ These are the rules the build follows today and the choices still open. Nothing 
 | Data | Where | Contains | Does not contain |
 |---|---|---|---|
 | Scan and tap events | Cloudflare Analytics Engine (staging dataset) | code, moment, entry (on-video code or description link), market id, how the market was found, what was shown, button tapped, device class, country, bot flag | IP address, precise location, city name, cookies, any visitor id |
+| Hourly counts | A per-campaign counter inside the scan Worker (`Tally`), read by the results screen | per UTC hour: code, placement, moment, entry, market id, how the market was found, what was shown, button tapped, automated or not, simulation or not, and a count. Kept until a retention period is chosen; no deletion job exists yet | IP address, precise location, city or region from the edge, device, any visitor id |
 | City choice | A first-party cookie on the visitor's phone (`smqr_city`, 30 days) | the market id the visitor picked | anything else; it is set only when the visitor picks a city |
 | Partner outcomes | `outcomes` table (sandbox only) | the partner's own order id, kind, status, amount, moment | customer name, contact details, items bought |
 
