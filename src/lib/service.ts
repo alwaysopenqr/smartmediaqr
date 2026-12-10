@@ -1,3 +1,4 @@
+import { parseLatLng } from "./geo";
 import { BULK, bulkKey } from "./bulk";
 import type { MediaProfile } from "../qr/matrix";
 import { FIXTURES } from "../../fixtures";
@@ -62,6 +63,8 @@ export interface CampaignResults {
   placements: { id: string; name: string; media: string; code: string; arrivals: number }[];
   /** Placement requests grouped by what the buyer compares: station and daypart, publication and issue, operator and location. */
   groups: { media: string; key: string; label: string; rows: { value: string; placements: number; arrivals: number }[] }[];
+  /** Billboard faces with where they are, when the campaign has any. `lat`/`lng` are null when the placement has no readable position. */
+  faces: { id: string; name: string; operator: string; location: string; lat: number | null; lng: number | null; arrivals: number }[];
   /** Per calendar day in `zone`, oldest first, every day in the window present. */
   daily: { day: string; arrivals: number; taps: number }[];
 }
@@ -394,8 +397,12 @@ export class Service {
         }
       }
     }
+    const faces = ordinary.filter((p) => p.media === "ooh").map((p) => {
+      const at = parseLatLng(p.details.latlng);
+      return { id: p.id, name: p.name, operator: p.details.operator ?? "", location: p.details.location ?? "", lat: at?.lat ?? null, lng: at?.lng ?? null, arrivals: perCode.get(p.code) ?? 0 };
+    }).sort((a, b) => b.arrivals - a.arrivals || a.name.localeCompare(b.name));
     return {
-      groups,
+      groups, faces,
       available, days: window, zone,
       total: summarize(events, outcomes),
       moments: moments.sort((a, b) => a.draft.startSec - b.draft.startSec).map((m) => ({

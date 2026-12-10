@@ -96,6 +96,19 @@ describe("campaign results", () => {
     const t = new MemoryTally(); store.set(c.id, t);
     return { db, as, james, c, p, t, setDown: (v: boolean) => { down = v; } };
   }
+  it("lists billboard faces with their position and requests, most requests first, and no faces for a TV-only campaign", async () => {
+    const w = await world();
+    expect((await w.james.results(w.c.id, 7, NOW)).faces).toEqual([]);
+    const a = await w.james.createPlacement(w.c.id, { name: "I-405 north", media: "ooh", details: { operator: "Outfront", location: "I-405 at Jamboree", latlng: "33.6846, -117.8265" } });
+    const b = await w.james.createPlacement(w.c.id, { name: "PCH south", media: "ooh", details: { latlng: "somewhere on PCH" } });
+    for (let i = 0; i < 4; i++) w.t.add("2026-12-10T17", point({ code: b.code, placementId: b.id }));
+    w.t.add("2026-12-10T17", point({ code: a.code, placementId: a.id }));
+    w.t.add("2026-12-10T17", point({ code: a.code, placementId: a.id, bot: true }));
+    expect((await w.james.results(w.c.id, 7, NOW)).faces).toEqual([
+      { id: b.id, name: "PCH south", operator: "", location: "", lat: null, lng: null, arrivals: 4 },
+      { id: a.id, name: "I-405 north", operator: "Outfront", location: "I-405 at Jamboree", lat: 33.6846, lng: -117.8265, arrivals: 1 },
+    ]);
+  });
   it("sums per day and per placement inside the window, with every day present", async () => {
     const w = await world();
     for (let i = 0; i < 3; i++) w.t.add("2026-12-10T17", point({ code: w.p.code, placementId: w.p.id }));
