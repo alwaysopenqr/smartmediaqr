@@ -8,6 +8,7 @@ import type { EdgeGeo } from "../moments/markets";
 import { ACTION_KEYS, type MomentEntry, type PublishedMoment, type Result } from "../moments/types";
 import { buildView } from "../moments/view";
 import { handleLive, type LiveEnv } from "./live";
+import { pageCacheKey, readPage, storePage } from "./page-cache";
 
 export interface Env {
   /** code -> current destination. Written by publish, read here. */
@@ -20,6 +21,8 @@ export interface Env {
   SIMULATE?: string;
   /** Live channels (Durable Object). Optional so the Worker runs without it. */
   LIVE?: LiveEnv["LIVE"];
+  /** "on" stores built moment pages at the edge, keyed by market, data and minute. Off unless measured to help. */
+  EDGE_CACHE?: string;
 }
 
 /** What publish stores under `p:{code}` (and under `default`). */
@@ -117,11 +120,13 @@ async function loadMoment(env: Env, id: string): Promise<PublishedMoment | null>
 }
 
 /**
- * The moment page. Built per request from the published snapshot, the
- * visitor's market and the clock, and sent no-store: a page built for Irvine
- * is never stored anywhere it could be served to Seattle.
+ * The moment page. The view (market, results, states) is decided on every
+ * request from the published snapshot, the visitor's market and the clock.
+ * The phone always gets no-store. With EDGE_CACHE on, the built HTML may be
+ * kept at the edge under a key that names the market, the exact data and the
+ * minute (page-cache.ts), so Irvine's page is never served in Seattle.
  */
-async function momentResponse(req: Request, env: Env, code: string, entry: MomentEntry, head: boolean): Promise<{ res: Response; log: MomentLog } | null> {
+async function momentResponse(req: Request, env: Env, ctx: ExecutionContext, code: string, entry: MomentEntry, head: boolean): Promise<{ res: Response; log: MomentLog } | null> {
   const moment = await loadMoment(env, entry.momentId);
   if (!moment) return null;
   const who = visitor(req, env);
@@ -129,7 +134,14 @@ async function momentResponse(req: Request, env: Env, code: string, entry: Momen
   const headers = new Headers(HTML_HEADERS);
   // Remember only a city the visitor picked themselves. First-party, functional, 30 days.
   if (who.picked && view.market?.id === who.picked) headers.append("set-cookie", `smqr_city=${who.picked}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`);
-  const html = head ? null : renderMoment(view, { path: `/${code}`, carry: who.carry });
+  let html: string | null = null;
+  if (!head) {
+    const key = env.EDGE_CACHE === "on" ? pageCacheKey({ code, view, at: who.at, carry: who.carry }) : null;
+    const stored = key ? await readPage(key) : null;
+    html = stored ?? renderMoment(view, { path: `/${code}`, carry: who.carry });
+    headers.set("x-smqr-page", !key ? "built" : stored ? "stored" : "built-stored");
+    if (key && !stored) { const page = html; ctx.waitUntil(storePage(key, page)); }
+  }
   return {
     res: new Response(html, { status: 200, headers }),
     log: { event: "scan", momentId: moment.id, entry: entry.entry, market: view.market?.id ?? "", marketHow: view.marketHow, view: view.kind, resultId: view.best?.result.id ?? "" },
@@ -194,7 +206,7 @@ export default {
       source = "last-resort"; // KV trouble still answers with a page
     }
     if (code && dest?.kind === "moment") {
-      const shown = await momentResponse(req, env, code, dest, head);
+      const shown = await momentResponse(req, env, ctx, code, dest, head);
       if (shown) {
         ctx.waitUntil(Promise.resolve().then(() => logScan(req, env, code, dest, source, shown.log)).catch(() => {}));
         return shown.res;

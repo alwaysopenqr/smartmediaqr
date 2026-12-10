@@ -48,7 +48,7 @@ contacting creators or merchants, anything in StorefrontQR.
 - [ ] Link-only mode that hides the overlay export.
 - [x] Scoped API (`/api/v1/moments`): bearer tokens bound to one account with read / write / publish permissions; create and edit a draft, validate, preview, export assets, explicit publish; retried creates return the first answer; 120 requests a minute per token (migration `20261211100000_api_tokens.sql`, local only).
 - [ ] API export jobs with status, for rendered video (needs the renderer).
-- [ ] Edge response cache keyed by market + data version + time boundary (today every moment page is built per request and sent `no-store`).
+- [x] Edge page store keyed by code + exact published data + market + how it was resolved + minute (`src/scan-worker/page-cache.ts`). Built, tested for city isolation, and **left off** (`EDGE_CACHE` unset): on staging, 300 requests each from a cloud container, building per request measured p50 38 ms / p95 63–72 ms and the store measured p50 52–54 ms / p95 82–111 ms. The store costs more than the render it saves. Turn it on only if a later page gets expensive to build, and measure again first.
 - [ ] Checks: keyboard, contrast, reduced motion, hero stable on refresh; cold/warm p50/p95; iPhone and Android on Wi-Fi and mobile data.
 
 ## C. Live and owned players
@@ -74,7 +74,7 @@ contacting creators or merchants, anything in StorefrontQR.
 
 ## Known limits today
 
-- Moment pages are not edge-cached; they are built per request from two KV reads.
+- Moment pages are built per request from two KV reads; the edge page store exists but is off because it measured slower.
 - A code read before it is first published can show the default page for up to about a minute (KV remembers "not found").
 - The staging scan URL is long, so the QR is 33 modules; a short scan domain (James's decision) brings it to 25 and a smaller card.
 - `?at=` and `?geo=` simulation works only where the Worker sets `SIMULATE=on` (staging).
