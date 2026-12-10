@@ -78,6 +78,29 @@ export async function handleApi(req: Request, deps: ApiDeps): Promise<Response> 
   try {
     const seg = path.split("/").filter(Boolean);
     const id = seg[1] ?? "";
+
+    // A confirmed order, redemption or booking, reported by the business's own system.
+    // Sandbox only: every row is marked as test data until live reporting is approved.
+    if (seg[0] === "outcomes" && seg.length === 1 && req.method === "POST") {
+      need("outcomes:write");
+      const t = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+      const externalId = t(body.externalId, 80), kind = t(body.kind, 12), status = t(body.status, 12), entry = t(body.entry, 12);
+      if (!/^[\x21-\x7e]{3,80}$/.test(externalId)) throw new InputError("externalId must be 3 to 80 printable characters: your own id for the order or booking.");
+      if (!["order", "redemption", "booking"].includes(kind)) throw new InputError("kind must be order, redemption or booking.");
+      if (!["confirmed", "cancelled", "refunded"].includes(status)) throw new InputError("status must be confirmed, cancelled or refunded.");
+      const amount = body.amountCents == null ? null : Number(body.amountCents);
+      if (amount != null && !(Number.isInteger(amount) && amount >= 0 && amount <= 100_000_00)) throw new InputError("amountCents must be a whole number of cents.");
+      const occurred = Date.parse(t(body.occurredAt, 40));
+      if (Number.isNaN(occurred) || occurred > now.getTime() + 300_000) throw new InputError("occurredAt must be a time that has happened.");
+      const v = await own(t(body.momentId, 40));
+      const market = t(body.market, 30);
+      const r = await deps.db.recordOutcome({
+        account_id: token.account_id, moment_id: v.row.id, external_id: externalId, kind: kind as never, status: status as never,
+        entry: entry === "video" || entry === "description" ? entry : null, market: /^[a-z-]{2,30}$/.test(market) ? market : null,
+        amount_cents: amount, currency: amount == null ? null : "USD", sandbox: true, occurred_at: new Date(occurred).toISOString(), reported_by_token: token.id,
+      });
+      return done(r.duplicate ? 200 : 201, { id: r.outcome.id, duplicate: r.duplicate, sandbox: true, status: r.outcome.status });
+    }
     if (seg[0] !== "moments" || seg.length > 3) return fail(404, "not_found", "No such route.", rate);
 
     if (seg.length === 1 && req.method === "POST") {

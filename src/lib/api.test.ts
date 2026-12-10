@@ -143,4 +143,22 @@ describe("token API", () => {
     expect((await w.call(t, "DELETE", "/moments/abc")).status).toBe(405);
     expect((await w.call(t, "POST", "/moments", { campaignId: w.campaign.id, label: "A" }, { "idempotency-key": "short" })).status).toBe(400);
   });
+
+  it("takes a partner's confirmed outcome once, in sandbox, for its own account's moment only", async () => {
+    const w = await world();
+    const editor = await w.token(["moments:read", "moments:write"]);
+    const made = await w.call(editor, "POST", "/moments", { campaignId: w.campaign.id, label: "A" });
+    const body = { momentId: made.body.id, externalId: "pos-1001", kind: "order", status: "confirmed", entry: "video", market: "irvine", amountCents: 2300, occurredAt: "2026-12-10T09:00:00Z" };
+    expect((await w.call(editor, "POST", "/outcomes", body)).status).toBe(403);
+    const partner = await w.token(["outcomes:write"]);
+    const first = await w.call(partner, "POST", "/outcomes", body);
+    expect(first).toMatchObject({ status: 201, body: { duplicate: false, sandbox: true } });
+    expect((await w.call(partner, "POST", "/outcomes", body)).body).toMatchObject({ duplicate: true, id: first.body.id });
+    expect((await w.call(partner, "POST", "/outcomes", { ...body, status: "refunded" })).status).toBe(201);
+    expect(w.db.outcomeRows.map((o) => [o.status, o.sandbox])).toEqual([["confirmed", true], ["refunded", true]]);
+    for (const bad of [{ ...body, kind: "tap" }, { ...body, amountCents: 1.5 }, { ...body, occurredAt: "2031-01-01T00:00:00Z" }, { ...body, externalId: "" }]) expect((await w.call(partner, "POST", "/outcomes", bad)).status).toBe(422);
+    const other = await w.as("mallory").createMoment((await w.as("mallory").createCampaign("X")).id, "Theirs");
+    expect((await w.call(partner, "POST", "/outcomes", { ...body, momentId: other.id })).status).toBe(404);
+    expect(w.db.outcomeRows).toHaveLength(2);
+  });
 });

@@ -61,7 +61,7 @@ function Campaigns() {
   );
 }
 
-const SCOPES = [["moments:read", "Read moments and previews"], ["moments:write", "Create and edit drafts"], ["moments:publish", "Publish"]] as const;
+const SCOPES = [["moments:read", "Read moments and previews"], ["moments:write", "Create and edit drafts"], ["moments:publish", "Publish"], ["outcomes:write", "Report confirmed orders (sandbox)"]] as const;
 
 function Tokens({ tokens, apiBase, owner }: { tokens: { id: string; name: string; scopes: string[]; created_at: string; last_used_at: string | null; revoked_at: string | null }[]; apiBase: string; owner: boolean }) {
   const create = useServerFn(createToken), revoke = useServerFn(revokeToken);
