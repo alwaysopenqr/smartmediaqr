@@ -251,3 +251,34 @@ describe("one engine, three demos", () => {
     expect(html).not.toContain("r=diy-tp18");
   });
 });
+
+describe("booking and event demos on the same engine", () => {
+  const AT = new Date("2026-12-10T21:00:00Z");
+  const page = async (name: string, geo: { city: string; regionCode: string; country: string }) => {
+    const { FIXTURES } = await import("../../fixtures");
+    const view = buildView(FIXTURES[name]!.moment, { geo, at: AT });
+    return { view, html: renderMoment(view, { path: "/X", carry: "" }) };
+  };
+  const cta = (html: string) => /class="cta"[^>]*>([^<]+)</.exec(html)?.[1];
+
+  it("a booking chapter leads with Book, per city, and never guesses where nothing is verified", async () => {
+    const irvine = await page("booking", { city: "Irvine", regionCode: "CA", country: "US" });
+    expect(irvine.html).toContain("The Clay Room");
+    expect(cta(irvine.html)).toBe("Book");
+    const seattle = await page("booking", { city: "Seattle", regionCode: "WA", country: "US" });
+    expect(seattle.html).toContain("Fremont Mud Works");
+    expect(seattle.html).not.toContain("The Clay Room");
+    const chicago = await page("booking", { city: "Chicago", regionCode: "IL", country: "US" });
+    expect(chicago.view.kind).toBe("no_match");
+    expect(chicago.html).toContain("No verified match");
+  });
+
+  it("an event is not local, states no date and sends people to the organiser", async () => {
+    const a = await page("event", { city: "Seattle", regionCode: "WA", country: "US" });
+    const b = await page("event", { city: "Chicago", regionCode: "IL", country: "US" });
+    expect(a.html).toBe(b.html);
+    expect(a.html).not.toContain("Near ");
+    expect(cta(a.html)).toBe("See dates and tickets");
+    expect(a.html).not.toMatch(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov) \d{1,2}, 20\d\d/);
+  });
+});

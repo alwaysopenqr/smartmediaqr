@@ -36,8 +36,11 @@ function statusLine(r: RankedResult): { text: string; tone: "good" | "wait" | "p
 }
 
 /** One primary step: the most useful thing that works right now. */
-function primaryAction(r: RankedResult): ActionKey | null {
+function primaryAction(r: RankedResult, action: ActionType): ActionKey | null {
   const a = r.result.actions;
+  // What the chapter is for leads: a booking chapter books, a shopping chapter buys.
+  if (action === "book" && a.book) return "book";
+  if (action === "shop" && a.buy) return "buy";
   if (!isPlace(r.result)) return (["book", "buy", "site", "manual", "order", "menu", "directions", "call"] as ActionKey[]).find((k) => a[k]) ?? null;
   const order: ActionKey[] = r.open.state === "open"
     ? (r.result.pickup ? ["order", "directions", "book", "menu", "site", "call"] : ["directions", "book", "menu", "order", "site", "call"])
@@ -62,16 +65,16 @@ function dealNote(v: MomentView): string {
   switch (d.state) {
     case "active": return `<p class="note good"><b>Deal from the video:</b> ${text}${d.endsAt ? ` Ends ${esc(dayLabel(d.endsAt, tz))}.` : ""}</p>`;
     case "not_started": return `<p class="note"><b>Deal from the video:</b> ${text} It starts ${esc(dayLabel(d.startsAt ?? "", tz))}.</p>`;
-    case "paused": return `<p class="note"><b>The deal in the video is paused.</b> ${text} The regular menu is below.</p>`;
-    case "sold_out": return `<p class="note"><b>The deal in the video sold out.</b> ${text} The regular menu is below.</p>`;
-    case "ended": return `<p class="note"><b>The deal in the video ended${d.endsAt ? ` ${esc(dayLabel(d.endsAt, tz))}` : ""}.</b> ${text} The regular menu is below.</p>`;
+    case "paused": return `<p class="note"><b>The deal in the video is paused.</b> ${text} What is offered now is below.</p>`;
+    case "sold_out": return `<p class="note"><b>The deal in the video sold out.</b> ${text} What is offered now is below.</p>`;
+    case "ended": return `<p class="note"><b>The deal in the video ended${d.endsAt ? ` ${esc(dayLabel(d.endsAt, tz))}` : ""}.</b> ${text} What is offered now is below.</p>`;
     default: return `<p class="note"><b>Deal from the video:</b> ${text} We could not confirm it is still running, so check with the place.</p>`;
   }
 }
 
-function moreCard(ctx: RenderContext, r: RankedResult): string {
+function moreCard(ctx: RenderContext, r: RankedResult, action: ActionType): string {
   const s = statusLine(r);
-  const key = primaryAction(r);
+  const key = primaryAction(r, action);
   return `<li class="card"><div><b>${esc(r.result.name)}</b>${r.result.branch ? ` <span class="dim">${esc(r.result.branch)}</span>` : ""}
 <p>${esc(r.result.item.name)}${r.result.item.price ? ` · ${esc(r.result.item.price)}` : ""}${r.result.match === "close" ? ` <span class="tag alt">${esc(r.result.matchLabel ?? "Close match")}</span>` : ""}</p>
 ${s.text ? `<p class="st ${s.tone}">${esc(s.text)}</p>` : ""}</div>
@@ -104,7 +107,7 @@ export function renderMoment(v: MomentView, ctx: RenderContext): string {
   let main = "", cta = "";
 
   if (v.kind === "results" && v.best) {
-    const r = v.best, s = statusLine(r), key = primaryAction(r);
+    const r = v.best, s = statusLine(r), key = primaryAction(r, v.moment.action);
     const removed = v.removed.map((x) => `<p class="note">${esc(x.name)} ${x.removedNote ? esc(x.removedNote) : `no longer lists ${esc(m.subject.canonical.toLowerCase())}`}${x.itemRemovedOn ? ` (checked ${esc(dayLabel(x.itemRemovedOn))})` : ""}, so it is not shown as a match.</p>`).join("");
     main = `${hero(r.result)}
 <div class="pad"><h1>${esc(r.result.name)}</h1>${r.result.branch ? `<p class="dim">${esc(r.result.branch)}</p>` : ""}
@@ -113,7 +116,7 @@ ${s.text ? `<p class="st ${s.tone}">${esc(s.text)}${r.result.pickup && r.open.st
 <p class="fine">${r.stale ? "Last checked" : "Checked"} ${esc(dayLabel(r.result.verifiedOn))} · ${esc(r.result.source)}</p>
 ${v.more.length ? `<p><a class="more" href="#more">${m.local ? "More nearby matches" : "More options"} (${v.more.length})</a></p>` : ""}
 ${dealNote(v)}</div>
-${v.more.length ? `<section class="block" id="more"><h2>${v.market ? `More near ${esc(v.market.name)}` : "More options"}</h2><ul class="list">${v.more.map((x) => moreCard(ctx, x)).join("")}</ul></section>` : ""}
+${v.more.length ? `<section class="block" id="more"><h2>${v.market ? `More near ${esc(v.market.name)}` : "More options"}</h2><ul class="list">${v.more.map((x) => moreCard(ctx, x, v.moment.action)).join("")}</ul></section>` : ""}
 ${removed ? `<div class="pad">${removed}</div>` : ""}`;
     cta = key ? `<a class="cta" href="${esc(actionHref(ctx, r.result, key))}" rel="nofollow">${esc(labelFor(r.result, key))}${isPlace(r.result) && r.open.state === "closed" && r.open.opens ? `<small>Opens ${esc(r.open.opens)}</small>` : ""}</a>` : evergreen;
   } else if (v.kind === "no_match") {
@@ -135,7 +138,7 @@ ${wider.length ? `<h2>Try a wider area</h2><ul class="cities">${wider.map((x) =>
   const pickerFirst = v.kind === "pick_city";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>${esc(m.label)}</title><style>${CSS}</style></head><body>
 <header>${where}${context}</header><main>${main}${pickerFirst ? picker : ""}${original(v)}${pickerFirst ? "" : picker}
-${m.synthetic ? `<p class="fine pad">Demo data: these businesses, menus and hours are invented samples.</p>` : ""}</main>
+${m.synthetic ? `<p class="fine pad">Demo data: the businesses, listings, prices and hours here are invented samples.</p>` : ""}</main>
 ${cta ? `<div class="bar">${cta}</div>` : ""}</body></html>`;
 }
 
