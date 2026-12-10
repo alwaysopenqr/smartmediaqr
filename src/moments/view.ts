@@ -25,13 +25,14 @@ const availability = (r: RankedResult) => (r.open.state === "open" ? (r.result.p
 
 /**
  * Order: exact match first, then fresh evidence, then useful right now, then
- * distance. Nothing a merchant pays for is an input.
+ * distance, then the order the reviewer listed them. Nothing a merchant pays
+ * for is an input.
  */
 export function rank(results: Result[], at: Date): RankedResult[] {
   return results
     .filter((r) => !r.itemRemovedOn)
-    .map((result) => ({
-      result,
+    .map((result, listed) => ({
+      result, listed,
       open: openStatus(result.hours, result.timeZone, at),
       stale: (at.getTime() - Date.parse(result.verifiedOn)) / 86_400_000 > STALE_DAYS,
     }))
@@ -40,7 +41,8 @@ export function rank(results: Result[], at: Date): RankedResult[] {
       Number(a.stale) - Number(b.stale) ||
       availability(a) - availability(b) ||
       (a.result.distanceKm ?? 1e9) - (b.result.distanceKm ?? 1e9) ||
-      a.result.id.localeCompare(b.result.id));
+      a.listed - b.listed) // a full tie keeps the reviewed order
+    .map(({ listed: _listed, ...r }) => r);
 }
 
 export function buildView(moment: Moment, input: { chosenCity?: string | null; geo: EdgeGeo; at: Date }): MomentView {
@@ -52,7 +54,7 @@ export function buildView(moment: Moment, input: { chosenCity?: string | null; g
 
   if (!moment.local) {
     const ranked = rank(moment.results ?? [], input.at);
-    return { ...base, kind: ranked.length ? "results" : "no_match", market: null, marketHow: "not_local", best: ranked[0] ?? null, more: ranked.slice(1) };
+    return { ...base, kind: ranked.length ? "results" : "no_match", market: null, marketHow: "not_local", best: ranked[0] ?? null, more: ranked.slice(1), removed: (moment.results ?? []).filter((r) => r.itemRemovedOn) };
   }
 
   const choice = resolveMarket(input.chosenCity, input.geo);

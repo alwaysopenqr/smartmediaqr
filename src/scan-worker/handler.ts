@@ -5,7 +5,7 @@
  */
 import { renderDemoAction, renderMoment } from "../moments/render";
 import type { EdgeGeo } from "../moments/markets";
-import type { MomentEntry, PublishedMoment, Result } from "../moments/types";
+import { ACTION_KEYS, type MomentEntry, type PublishedMoment, type Result } from "../moments/types";
 import { buildView } from "../moments/view";
 
 export interface Env {
@@ -133,7 +133,6 @@ async function momentResponse(req: Request, env: Env, code: string, entry: Momen
   };
 }
 
-const ACTION_KEYS = ["menu", "directions", "order", "book", "call", "site"] as const;
 
 /** A tap on a result's action: logged, then sent only to a URL stored in the published moment. */
 async function momentAction(req: Request, env: Env, ctx: ExecutionContext, code: string): Promise<Response> {

@@ -213,3 +213,41 @@ describe("validation before publish", () => {
     expect(validateMoment(real).some((e) => e.includes("link"))).toBe(true);
   });
 });
+
+describe("one engine, three demos", () => {
+  it("every fixture passes publish validation and uses its own permanent codes", async () => {
+    const { FIXTURES } = await import("../../fixtures");
+    const { validateMoment } = await import("./validate");
+    const codes = Object.values(FIXTURES).flatMap((f) => Object.keys(f.entries));
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const [name, f] of Object.entries(FIXTURES)) expect(validateMoment(f.moment), name).toEqual([]);
+  });
+
+  it("a travel leg ignores where the viewer is, links only to the operators, and states no times", async () => {
+    const { ITALY_MOMENT } = await import("../../fixtures/italy");
+    const seattle = buildView(ITALY_MOMENT, { chosenCity: "seattle", geo: { city: "Seattle", regionCode: "WA", country: "US" }, at });
+    const rome = buildView(ITALY_MOMENT, { chosenCity: null, geo: { country: "IT" }, at });
+    const html = renderMoment(seattle, { path: "/ITAtv1" });
+    expect(html).toBe(renderMoment(rome, { path: "/ITAtv1" }));
+    expect(html).not.toMatch(/Near |Change|Seattle|Open now|Closed ·|Hours not verified/);
+    expect(html).toContain(">Search today&#39;s trains<");
+    expect(seattle.best?.result.id).toBe("it-trenitalia"); // a full tie keeps the reviewed order
+    expect(html).toContain("This place has closed (checked Sep 30, 2026).");
+    expect(html).not.toMatch(/\b\d{1,2}:\d{2}\s?(AM|PM)\b/);
+    // Old information is labelled as old.
+    const later = renderMoment(buildView(ITALY_MOMENT, { chosenCity: null, geo: {}, at: new Date("2027-06-01T00:00:00Z") }), { path: "/ITAtv1" });
+    expect(later).toContain("Last checked Dec 1, 2026");
+  });
+
+  it("a discontinued product is not offered, and its successor is labelled a successor", async () => {
+    const { DIY_MOMENT } = await import("../../fixtures/diy");
+    const v = buildView(DIY_MOMENT, { chosenCity: null, geo: {}, at });
+    expect(v.best?.result.id).toBe("diy-steps");
+    expect(v.more.map((r) => r.result.id)).toEqual(["diy-tp20"]);
+    const html = renderMoment(v, { path: "/DIYtv1" });
+    expect(html).toContain("Successor model");
+    expect(html).toContain("was discontinued by its maker (checked Aug 1, 2026), so it is not shown as a match.");
+    expect(html).toContain("More options (1)");
+    expect(html).not.toContain("r=diy-tp18");
+  });
+});

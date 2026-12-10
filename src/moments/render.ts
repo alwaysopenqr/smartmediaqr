@@ -1,6 +1,6 @@
 import { MARKETS } from "./markets";
 import { dayLabel } from "./status";
-import type { ActionType, Result } from "./types";
+import type { ActionKey, ActionType, Result } from "./types";
 import type { MomentView, RankedResult } from "./view";
 
 // The scan page for a moment. One HTML string, no scripts, no external
@@ -16,8 +16,9 @@ export interface RenderContext {
   carry?: string;
 }
 
-type ActionKey = keyof Result["actions"];
-const ACTION_LABEL: Record<ActionKey, string> = { order: "Order pickup", directions: "Get directions", menu: "See the menu", book: "Book", call: "Call", site: "Visit website" };
+const ACTION_LABEL: Record<ActionKey, string> = { order: "Order pickup", directions: "Get directions", menu: "See the menu", book: "Book", call: "Call", site: "Visit website", buy: "See where to buy", manual: "Open the manual" };
+const labelFor = (r: Result, k: ActionKey) => r.actionLabels?.[k]?.slice(0, 40) || ACTION_LABEL[k];
+const isPlace = (r: Result) => (r.type ?? "place") === "place";
 
 const stamp = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 const q = (ctx: RenderContext, params: Record<string, string>) => {
@@ -28,6 +29,7 @@ const cityHref = (ctx: RenderContext, id: string) => `${ctx.path}?${q(ctx, { cit
 const actionHref = (ctx: RenderContext, r: Result, t: ActionKey) => `/a${ctx.path}?${q(ctx, { r: r.id, t })}`;
 
 function statusLine(r: RankedResult): { text: string; tone: "good" | "wait" | "plain" } {
+  if (!isPlace(r.result)) return { text: "", tone: "plain" };
   if (r.open.state === "open") return { text: `Open now · until ${r.open.closesAt}`, tone: "good" };
   if (r.open.state === "closed") return { text: r.open.opens ? `Closed · opens ${r.open.opens}` : "Closed right now", tone: "wait" };
   return { text: "Hours not verified", tone: "plain" };
@@ -36,16 +38,17 @@ function statusLine(r: RankedResult): { text: string; tone: "good" | "wait" | "p
 /** One primary step: the most useful thing that works right now. */
 function primaryAction(r: RankedResult): ActionKey | null {
   const a = r.result.actions;
+  if (!isPlace(r.result)) return (["book", "buy", "site", "manual", "order", "menu", "directions", "call"] as ActionKey[]).find((k) => a[k]) ?? null;
   const order: ActionKey[] = r.open.state === "open"
     ? (r.result.pickup ? ["order", "directions", "book", "menu", "site", "call"] : ["directions", "book", "menu", "order", "site", "call"])
-    : ["menu", "book", "site", "directions", "call"];
+    : ["menu", "book", "site", "directions", "call", "buy", "manual"];
   return order.find((k) => a[k]) ?? null;
 }
 
 function hero(r: Result): string {
   const hex = (c: string, d: string) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : d);
   const [a, b] = [hex(r.photo.palette[0], "#8a3d12"), hex(r.photo.palette[1], "#e0a458")];
-  const note = r.photo.kind === "illustration" ? "Illustration, not a photo of this place" : r.photo.credit ? `Photo: ${esc(r.photo.credit)}` : "";
+  const note = r.photo.kind === "illustration" ? (isPlace(r) ? "Illustration, not a photo of this place" : "Illustration, not a photo") : r.photo.credit ? `Photo: ${esc(r.photo.credit)}` : "";
   return `<figure class="hero" style="background:linear-gradient(135deg,${esc(a)},${esc(b)})">
 <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2"><circle cx="300" cy="230" r="60"/><circle cx="300" cy="230" r="110"/><circle cx="300" cy="230" r="165"/><circle cx="300" cy="230" r="225"/></g><circle cx="300" cy="230" r="26" fill="#fff" fill-opacity=".9"/></svg>
 ${note ? `<figcaption>${note}</figcaption>` : ""}</figure>`;
@@ -70,16 +73,16 @@ function moreCard(ctx: RenderContext, r: RankedResult): string {
   const s = statusLine(r);
   const key = primaryAction(r);
   return `<li class="card"><div><b>${esc(r.result.name)}</b>${r.result.branch ? ` <span class="dim">${esc(r.result.branch)}</span>` : ""}
-<p>${esc(r.result.item.name)}${r.result.item.price ? ` · ${esc(r.result.item.price)}` : ""}${r.result.match === "close" ? ` <span class="tag">Close match</span>` : ""}</p>
-<p class="st ${s.tone}">${esc(s.text)}</p></div>
-${key ? `<a class="mini" href="${esc(actionHref(ctx, r.result, key))}" rel="nofollow">${ACTION_LABEL[key]}</a>` : ""}</li>`;
+<p>${esc(r.result.item.name)}${r.result.item.price ? ` · ${esc(r.result.item.price)}` : ""}${r.result.match === "close" ? ` <span class="tag alt">${esc(r.result.matchLabel ?? "Close match")}</span>` : ""}</p>
+${s.text ? `<p class="st ${s.tone}">${esc(s.text)}</p>` : ""}</div>
+${key ? `<a class="mini" href="${esc(actionHref(ctx, r.result, key))}" rel="nofollow">${esc(labelFor(r.result, key))}</a>` : ""}</li>`;
 }
 
 function original(v: MomentView): string {
   const o = v.moment.originalReference;
   if (!o) return "";
-  const body = `<b>${esc(o.name)}</b>${o.where ? ` <span class="dim">${esc(o.where)}</span>` : ""}${o.note ? `<p>${esc(o.note)}</p>` : ""}`;
-  return `<section class="block" id="original"><h2>The place in the video</h2><div class="card col">${body}${o.url ? `<a class="mini" href="${esc(o.url)}" rel="noopener nofollow">See it</a>` : ""}</div></section>`;
+  const body = `<b>${esc(o.name)}</b>${o.where ? ` <span class="dim">${esc(o.where)}</span>` : ""}${o.closedOn ? `<p class="st wait">This place has closed (checked ${esc(dayLabel(o.closedOn))}).</p>` : ""}${o.note ? `<p>${esc(o.note)}</p>` : ""}`;
+  return `<section class="block" id="original"><h2>${v.moment.local || o.closedOn ? "The place in the video" : "From the video"}</h2><div class="card col">${body}${o.url && !o.closedOn ? `<a class="mini" href="${esc(o.url)}" rel="noopener nofollow">See it</a>` : ""}</div></section>`;
 }
 
 function cityPicker(v: MomentView, ctx: RenderContext, heading: string): string {
@@ -102,21 +105,21 @@ export function renderMoment(v: MomentView, ctx: RenderContext): string {
 
   if (v.kind === "results" && v.best) {
     const r = v.best, s = statusLine(r), key = primaryAction(r);
-    const removed = v.removed.map((x) => `<p class="note">${esc(x.name)} no longer lists ${esc(m.subject.canonical.toLowerCase())}${x.itemRemovedOn ? ` (checked ${esc(dayLabel(x.itemRemovedOn))})` : ""}, so it is not shown as a match.</p>`).join("");
+    const removed = v.removed.map((x) => `<p class="note">${esc(x.name)} ${x.removedNote ? esc(x.removedNote) : `no longer lists ${esc(m.subject.canonical.toLowerCase())}`}${x.itemRemovedOn ? ` (checked ${esc(dayLabel(x.itemRemovedOn))})` : ""}, so it is not shown as a match.</p>`).join("");
     main = `${hero(r.result)}
 <div class="pad"><h1>${esc(r.result.name)}</h1>${r.result.branch ? `<p class="dim">${esc(r.result.branch)}</p>` : ""}
-<p class="st ${s.tone}">${esc(s.text)}${r.result.pickup && r.open.state === "open" ? " · Pickup available" : ""}</p>
-<div class="item"><span class="tag">${r.result.match === "exact" ? "Exact match" : "Close match"}</span><b>${esc(r.result.item.name)}</b>${r.result.item.detail ? `<p>${esc(r.result.item.detail)}</p>` : ""}${r.result.item.price ? `<p class="price">${esc(r.result.item.price)}</p>` : ""}</div>
+${s.text ? `<p class="st ${s.tone}">${esc(s.text)}${r.result.pickup && r.open.state === "open" ? " · Pickup available" : ""}</p>` : `<p class="st plain"></p>`}
+<div class="item"><span class="tag${r.result.match === "exact" ? "" : " alt"}">${r.result.match === "exact" ? "Exact match" : esc(r.result.matchLabel ?? "Close match")}</span><b>${esc(r.result.item.name)}</b>${r.result.item.detail ? `<p>${esc(r.result.item.detail)}</p>` : ""}${r.result.item.price ? `<p class="price">${esc(r.result.item.price)}</p>` : ""}</div>
 <p class="fine">${r.stale ? "Last checked" : "Checked"} ${esc(dayLabel(r.result.verifiedOn))} · ${esc(r.result.source)}</p>
-${v.more.length ? `<p><a class="more" href="#more">More nearby matches (${v.more.length})</a></p>` : ""}
+${v.more.length ? `<p><a class="more" href="#more">${m.local ? "More nearby matches" : "More options"} (${v.more.length})</a></p>` : ""}
 ${dealNote(v)}</div>
-${v.more.length ? `<section class="block" id="more"><h2>More near ${esc(v.market?.name ?? "you")}</h2><ul class="list">${v.more.map((x) => moreCard(ctx, x)).join("")}</ul></section>` : ""}
+${v.more.length ? `<section class="block" id="more"><h2>${v.market ? `More near ${esc(v.market.name)}` : "More options"}</h2><ul class="list">${v.more.map((x) => moreCard(ctx, x)).join("")}</ul></section>` : ""}
 ${removed ? `<div class="pad">${removed}</div>` : ""}`;
-    cta = key ? `<a class="cta" href="${esc(actionHref(ctx, r.result, key))}" rel="nofollow">${ACTION_LABEL[key]}${r.open.state === "closed" && r.open.opens ? `<small>Opens ${esc(r.open.opens)}</small>` : ""}</a>` : evergreen;
+    cta = key ? `<a class="cta" href="${esc(actionHref(ctx, r.result, key))}" rel="nofollow">${esc(labelFor(r.result, key))}${isPlace(r.result) && r.open.state === "closed" && r.open.opens ? `<small>Opens ${esc(r.open.opens)}</small>` : ""}</a>` : evergreen;
   } else if (v.kind === "no_match") {
     const wider = v.marketsWithMatches.filter((x) => x.id !== v.market?.id);
-    main = `<div class="pad top"><h1>No verified ${esc(m.subject.canonical.toLowerCase())} near ${esc(v.market?.name ?? "you")} yet</h1>
-<p>We only show places where this exact item has been checked. We have not confirmed one here, and we will not guess.</p>
+    main = `<div class="pad top"><h1>No verified ${esc(m.subject.canonical.toLowerCase())}${v.market ? ` near ${esc(v.market.name)}` : ""} yet</h1>
+<p>We only show ${m.local ? "places where this exact item has been checked. We have not confirmed one here" : "what has been checked against its source. Nothing is confirmed for this chapter"}, and we will not guess.</p>
 ${v.removed.map((x) => `<p class="note">${esc(x.name)} used to offer it and no longer does.</p>`).join("")}
 ${wider.length ? `<h2>Try a wider area</h2><ul class="cities">${wider.map((x) => `<li><a href="${esc(cityHref(ctx, x.id))}">${esc(x.name)}, ${esc(x.region)}</a></li>`).join("")}</ul>` : ""}</div>`;
     cta = evergreen;
@@ -150,7 +153,7 @@ header{padding:14px 20px 10px;max-width:560px;margin:0 auto}main{max-width:560px
 h2{font:600 19px/1.2 ui-serif,Georgia,serif;margin:0 0 10px}p{margin:8px 0}.dim{color:#5d564c}.fine{font-size:12.5px;color:#5d564c}
 .st{font-weight:600;margin:8px 0 14px}.st.good{color:#17603a}.st.wait{color:#8a3d12}.st.plain{color:#5d564c}
 .item,.card{background:#fff;border:1px solid #e6ded0;border-radius:16px;padding:14px 16px}.item b{display:block;font-size:18px;margin-top:6px}.item p{margin:4px 0 0;color:#3b352d}.price{font-weight:600}
-.tag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#17603a;background:#e4f2e9;border-radius:999px;padding:2px 9px}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#17603a;background:#e4f2e9;border-radius:999px;padding:2px 9px}.tag.alt{color:#7a4b00;background:#fdecc8}
 .note{background:#fff4e2;border:1px solid #efd9b4;border-radius:14px;padding:11px 14px;font-size:14.5px}.note.good{background:#e4f2e9;border-color:#c2dfcd}
 .block{padding:26px 20px 0;scroll-margin-top:8px}.list,.cities{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .card{display:flex;align-items:center;justify-content:space-between;gap:12px}.card.col{display:block}.card p{margin:2px 0 0;font-size:14.5px}.card .st{margin:2px 0 0;font-size:14px}
