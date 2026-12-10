@@ -4,7 +4,7 @@ import type { EdgeGeo } from "../moments/markets";
 import { renderMoment } from "../moments/render";
 import type { Moment } from "../moments/types";
 import { buildView } from "../moments/view";
-import { CodeTakenError, ConflictError, type Db } from "./db";
+import { API_SCOPES, CodeTakenError, ConflictError, type Db } from "./db";
 import {
   assembleMoment, cleanDraft, cleanIndexInput, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
   type IndexEntry, type MomentRow,
@@ -278,6 +278,31 @@ export class Service {
     return added;
   }
 
+  // ---- API tokens ----------------------------------------------------------
+
+  async listApiTokens() {
+    const { account } = await this.account();
+    return (await this.db.apiTokens(account.id)).map(({ token_hash: _hash, ...t }) => t);
+  }
+
+  /** The token is returned once and only its hash is kept. Owners only. */
+  async createApiToken(nameInput: string, scopesInput: unknown): Promise<{ id: string; token: string }> {
+    const { account, role } = await this.account();
+    if (role !== "owner") throw new ForbiddenError("Only an owner can create API tokens.");
+    const scopes = API_SCOPES.filter((s) => Array.isArray(scopesInput) && scopesInput.includes(s));
+    if (!scopes.length) throw new InputError("Choose at least one permission.");
+    if ((await this.db.apiTokens(account.id)).filter((t) => !t.revoked_at).length >= 10) throw new InputError("At most 10 active tokens. Revoke one first.");
+    const token = `smqr_${[...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+    const row = await this.db.createApiToken({ account_id: account.id, name: requireName(nameInput).slice(0, 60), token_hash: await sha256(token), scopes, created_by: this.session.userId });
+    return { id: row.id, token };
+  }
+
+  async revokeApiToken(id: string): Promise<void> {
+    const { account, role } = await this.account();
+    if (role !== "owner") throw new ForbiddenError("Only an owner can revoke API tokens.");
+    await this.db.revokeApiToken(id, account.id);
+  }
+
   private async publish(p: Placement, c: Campaign, a: Account): Promise<void> {
     const { source, destination } = resolveDestination(p, c, a);
     const version = p.published_version + 1;
@@ -291,6 +316,10 @@ export class Service {
     await this.db.recordPublication(p.id, version, source, destination, this.session.userId);
     p.published_version = version;
   }
+}
+
+export async function sha256(text: string): Promise<string> {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function requireName(input: string): string {

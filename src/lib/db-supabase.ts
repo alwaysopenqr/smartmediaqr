@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CodeTakenError, ConflictError, type Db } from "./db";
+import { CodeTakenError, ConflictError, type ApiToken, type Db } from "./db";
 import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
 import type { Moment } from "../moments/types";
 import type { Account, Campaign, Destination, Placement, Role } from "./domain";
@@ -95,5 +95,29 @@ export class SupabaseDb implements Db {
   }
   async reviewIndexEntry(id: string, status: ReviewStatus, by: string, note: string | null) {
     ok(await this.sb.from("index_entries").update({ status, reviewed_by: by, reviewed_at: new Date().toISOString(), review_note: note }).eq("id", id).select("id"));
+  }
+
+  async createApiToken(t: Pick<ApiToken, "account_id" | "name" | "token_hash" | "scopes" | "created_by">) {
+    return ok(await this.sb.from("api_tokens").insert(t).select("*").single()) as ApiToken;
+  }
+  async apiTokens(accountId: string) {
+    return ok(await this.sb.from("api_tokens").select("*").eq("account_id", accountId).order("created_at")) as ApiToken[];
+  }
+  async apiTokenByHash(hash: string) {
+    return ok(await this.sb.from("api_tokens").select("*").eq("token_hash", hash).maybeSingle()) as ApiToken | null;
+  }
+  async revokeApiToken(id: string, accountId: string) {
+    ok(await this.sb.from("api_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", id).eq("account_id", accountId).is("revoked_at", null).select("id"));
+  }
+  async hitApiToken(id: string, minute: string) {
+    return ok(await this.sb.rpc("hit_api_token", { p_token_id: id, p_minute: minute })) as number;
+  }
+  async apiReplay(tokenId: string, key: string) {
+    const row = ok(await this.sb.from("api_idempotency").select("status, body, fingerprint").eq("token_id", tokenId).eq("key", key).maybeSingle()) as { status: number; body: unknown; fingerprint: string } | null;
+    return row;
+  }
+  async saveApiReplay(tokenId: string, key: string, fingerprint: string, status: number, body: unknown) {
+    const res = await this.sb.from("api_idempotency").insert({ token_id: tokenId, key, fingerprint, status, body });
+    if (res.error && res.error.code !== "23505") throw new Error(`database: ${res.error.message}`);
   }
 }

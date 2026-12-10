@@ -66,7 +66,13 @@ export async function signOut() {
   throw redirect({ to: "/" });
 }
 
-export const getCampaigns = () => { return read(async () => (await service()).listCampaigns()); };
+export const getCampaigns = () => { return read(async () => {
+  const s = await service();
+  return { ...(await s.listCampaigns()), tokens: await s.listApiTokens(), apiBase: `${(await import("./context")).origin()}/api/v1` };
+}); };
+
+export const createToken = (input: unknown) => { const data = obj(input); return write(async () => (await service()).createApiToken(str(data.name), data.scopes)); };
+export const revokeToken = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).revokeApiToken(str(data.id)); return null; }); };
 
 export const getCampaign = (input: unknown) => { const data = obj(input); return read(async () => {
   const s = await service();
