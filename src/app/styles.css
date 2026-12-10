@@ -23,3 +23,18 @@
   .eyebrow { @apply text-[12px] font-semibold uppercase tracking-[0.14em] text-signal; }
   .chip { @apply inline-flex items-center rounded-full border border-line px-2.5 py-0.5 text-[12px] font-medium text-mute; }
 }
+
+/* A report on paper or saved as a PDF: dark ink on white, no controls. */
+@media print {
+  @page { margin: 14mm; }
+  html, body { background: #fff !important; }
+  * { color: #111 !important; background-color: transparent !important; border-color: #cfd3da !important; box-shadow: none !important; }
+  .text-mute, .text-mute * { color: #555 !important; }
+  .eyebrow { color: #8a5a00 !important; }
+  .fill-signal, .fill-white { fill: #b7791f !important; }
+  svg, .panel { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  button, form, select, input, textarea, nav, header, .no-print { display: none !important; }
+  section, table, figure, .panel { break-inside: avoid; }
+  a { text-decoration: none !important; }
+  .max-h-72 { max-height: none !important; overflow: visible !important; }
+}
