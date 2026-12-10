@@ -63,6 +63,7 @@ function PlacementPage() {
                 </li>
               ))}
             </ul>
+            <a className="btn-quiet mt-3" id="spec-sheet" href={`/api/qr/${placement.id}/spec`} download>Spec sheet (PDF) for the {placement.media === "tv" ? "station or editor" : placement.media === "ooh" ? "billboard operator" : "printer"}</a>
           </section>
 
           <ScanCheckPanel media={placement.media} modules={qr.modules} />
