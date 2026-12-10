@@ -83,6 +83,10 @@ describe("scan worker", () => {
   });
 });
 
-it("the Worker entry exports only its handler (the runtime refuses anything else)", async () => {
-  expect(Object.keys(await import("./index"))).toEqual(["default"]);
+it("the Worker entry exports only its handler and the live channel class (the runtime refuses anything else)", async () => {
+  // Read as text: the class imports a Worker-only module that plain Node cannot load.
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+  const exported = [...source.matchAll(/^export \{ ([^}]+) \}/gm)].map((m) => m[1]!.trim());
+  expect(exported).toEqual(["default", "LiveChannel"]);
 });

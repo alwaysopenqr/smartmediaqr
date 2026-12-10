@@ -8,6 +8,9 @@
     // smartmediaqr-codes-staging
     { "binding": "CODES", "id": "7cdadd5f21e6475e9222ecf693737dc0" }
   ],
+  // Live channel state: one object per channel, so show and hide are immediate.
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveChannel" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveChannel"] }],
   "analytics_engine_datasets": [{ "binding": "SCANS", "dataset": "smartmediaqr_scans_staging" }],
   // SIMULATE is on for staging only: ?at= and ?geo= simulate a time and an edge location for demos.
   "vars": { "SITE_URL": "https://smartmediaqr.com/", "SIMULATE": "on" }

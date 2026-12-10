@@ -53,8 +53,9 @@ contacting creators or merchants, anything in StorefrontQR.
 
 ## C. Live and owned players
 
-- [ ] Operator view (preview / show / change / hide) with sequence checks, reconnect state and a stale-code timeout.
-- [ ] Read-only transparent overlay URL for OBS (no write authority in the URL).
+- [x] Live channel engine on the scan Worker: show / change / hide / extend, each refused unless based on the current sequence number; a card hides itself when its time runs out (120 s by default, 15 min at most).
+- [ ] Operator screen in the dashboard (needs the hosted database; today commands are sent by `scripts/live-demo.ts` and a test script).
+- [x] Read-only transparent overlay URL (`/live/o/{read key}`) for OBS or a partner feed: it only reads, hides the card after 5 s without a connection, and shows nothing for an unknown key. Proven in a headless browser on staging; not yet in OBS itself.
 - [ ] Owned player / signage demo driven by the playback clock; scrubbing, expiry and operator-error tests.
 - [ ] Placement analytics by channel, daypart, issue and venue. Print and billboard exports unchanged.
 

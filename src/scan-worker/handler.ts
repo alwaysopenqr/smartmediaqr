@@ -7,6 +7,7 @@ import { renderDemoAction, renderMoment } from "../moments/render";
 import type { EdgeGeo } from "../moments/markets";
 import { ACTION_KEYS, type MomentEntry, type PublishedMoment, type Result } from "../moments/types";
 import { buildView } from "../moments/view";
+import { handleLive, type LiveEnv } from "./live";
 
 export interface Env {
   /** code -> current destination. Written by publish, read here. */
@@ -17,6 +18,8 @@ export interface Env {
   SITE_URL?: string;
   /** "on" only on staging: lets ?at= and ?geo= simulate a time and an edge location for demos and previews. */
   SIMULATE?: string;
+  /** Live channels (Durable Object). Optional so the Worker runs without it. */
+  LIVE?: LiveEnv["LIVE"];
 }
 
 /** What publish stores under `p:{code}` (and under `default`). */
@@ -164,6 +167,8 @@ async function momentAction(req: Request, env: Env, ctx: ExecutionContext, code:
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const head = req.method === "HEAD";
+    // Live overlay routes are apart from the scan path: a code is never "live".
+    if (req.url.includes("/live/")) { const live = await handleLive(req, env); if (live) return live; }
     if (req.method !== "GET" && !head) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
     const path = new URL(req.url).pathname;
     if (path === "/" && env.SITE_URL && safeUrl(env.SITE_URL)) return Response.redirect(safeUrl(env.SITE_URL)!, 302);
