@@ -1,0 +1,88 @@
+// A moment: one meaningful point in a video, show or ad, and the useful next
+// step it leads to. The video and the QR never change; the answer can.
+// Nothing here is food-specific: a dish, a product, a train leg and a class
+// are all a "subject" with reviewed "results".
+
+export type ActionType = "find_nearby" | "visit_featured" | "shop" | "book" | "learn" | "save";
+/** The publisher's switch. Paused and retired moments still answer scans with a safe fallback. */
+export type MomentStatus = "active" | "paused" | "retired";
+/** A deal the video advertised. Reported as it is; never swapped for another deal. */
+export type DealState = "not_started" | "active" | "paused" | "sold_out" | "ended" | "unknown";
+
+export interface Link { label: string; url: string }
+
+export interface Deal {
+  text: string;
+  startsAt?: string; // ISO
+  endsAt?: string; // ISO
+  /** Set by the publisher when known; otherwise worked out from the dates. */
+  state?: "paused" | "sold_out";
+}
+
+/** Weekly hours in the place's own time zone. Key 0 is Sunday. Times are "HH:MM", 24 hour. */
+export type WeeklyHours = Partial<Record<0 | 1 | 2 | 3 | 4 | 5 | 6, [string, string][]>>;
+
+/** One reviewed entry of the index: an exact item at an exact place. */
+export interface Result {
+  id: string;
+  name: string;
+  /** Branch or neighbourhood, so two places with one name are never confused. */
+  branch?: string;
+  item: { name: string; detail?: string; price?: string };
+  /** "exact" is the subject itself; "close" is a clearly labelled near match. */
+  match: "exact" | "close";
+  /** The item was verified here before and is no longer offered. Never shown as a match. */
+  itemRemovedOn?: string;
+  source: string;
+  verifiedOn: string; // YYYY-MM-DD
+  timeZone: string;
+  hours?: WeeklyHours;
+  /** Verified pickup ordering. Absent means not verified, not "no". */
+  pickup?: boolean;
+  distanceKm?: number;
+  photo: { kind: "illustration" | "merchant" | "licensed"; credit?: string; palette: [string, string] };
+  actions: { menu?: string; directions?: string; order?: string; book?: string; call?: string; site?: string };
+  /** Invented for a demo. Shown on the page. */
+  synthetic?: boolean;
+}
+
+export interface Moment {
+  id: string; // immutable
+  version: number; // bumped on every publish
+  status: MomentStatus;
+  label: string;
+  action: ActionType;
+  /** Does the answer depend on where the viewer is? A Rome to Florence leg does not. */
+  local: boolean;
+  campaign: { title: string; creator?: string };
+  /** Where in the video, as the creator set it. A code cannot know playback time. */
+  timeRange: { startSec: number; endSec: number };
+  subject: { canonical: string; aliases: string[] };
+  /** The place or thing actually shown in the video. Kept apart from nearby matches. */
+  originalReference?: { name: string; where?: string; note?: string; url?: string };
+  /** The step that outlives everything else. */
+  evergreen?: Link;
+  deal?: Deal;
+  /** market id -> reviewed results. A market with an empty list is supported but has no verified match. */
+  markets: Record<string, Result[]>;
+  /** For moments that are not local. */
+  results?: Result[];
+  synthetic?: boolean;
+}
+
+/** What publish stores in KV under `m:{id}`: the published snapshot only. Drafts never reach KV. */
+export type PublishedMoment = Moment;
+
+/** What a short code points to: one entry (the on-video QR or a description link) of one moment. */
+export interface MomentEntry {
+  kind: "moment";
+  momentId: string;
+  /** Stable per entry, so the QR and the chapter link are counted apart. */
+  entryId: string;
+  entry: "video" | "description";
+  placementId?: string;
+  campaignId?: string;
+  version?: number;
+}
+
+export const LIMITS = { label: 80, name: 80, text: 240, results: 12, markets: 60, momentBytes: 200_000 };
