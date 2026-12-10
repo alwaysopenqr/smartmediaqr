@@ -46,7 +46,8 @@ contacting creators or merchants, anything in StorefrontQR.
 - [ ] Rendered-video export with cancel, bounded retries, dedupe.
 - [x] Paste-in video link to identify a published video (never fetched). 
 - [ ] Link-only mode that hides the overlay export.
-- [ ] Scoped API: create/validate draft, preview, request export, job status, explicit publish; quotas.
+- [x] Scoped API (`/api/v1/moments`): bearer tokens bound to one account with read / write / publish permissions; create and edit a draft, validate, preview, export assets, explicit publish; retried creates return the first answer; 120 requests a minute per token (migration `20261211100000_api_tokens.sql`, local only).
+- [ ] API export jobs with status, for rendered video (needs the renderer).
 - [ ] Edge response cache keyed by market + data version + time boundary (today every moment page is built per request and sent `no-store`).
 - [ ] Checks: keyboard, contrast, reduced motion, hero stable on refresh; cold/warm p50/p95; iPhone and Android on Wi-Fi and mobile data.
 

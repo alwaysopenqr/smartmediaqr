@@ -2,6 +2,13 @@ import type { Account, Campaign, Destination, Placement, Role } from "./domain";
 import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
 import type { Moment } from "../moments/types";
 
+export const API_SCOPES = ["moments:read", "moments:write", "moments:publish"] as const;
+export type ApiScope = (typeof API_SCOPES)[number];
+export interface ApiToken {
+  id: string; account_id: string; name: string; token_hash: string; scopes: ApiScope[];
+  created_by: string; created_at: string; last_used_at: string | null; revoked_at: string | null;
+}
+
 export class CodeTakenError extends Error {}
 /** Someone else published first. Reload and try again. */
 export class ConflictError extends Error {}
@@ -24,6 +31,16 @@ export interface Db {
   recordPublication(placementId: string, version: number, source: string, d: Destination | null, by: string): Promise<void>;
 
   isReviewer(userId: string): Promise<boolean>;
+
+  createApiToken(t: Pick<ApiToken, "account_id" | "name" | "token_hash" | "scopes" | "created_by">): Promise<ApiToken>;
+  apiTokens(accountId: string): Promise<ApiToken[]>;
+  apiTokenByHash(hash: string): Promise<ApiToken | null>;
+  revokeApiToken(id: string, accountId: string): Promise<void>;
+  /** Counts one request in the token's current minute and returns the count so far. */
+  hitApiToken(id: string, minute: string): Promise<number>;
+  /** The stored answer for a retried request, if this token already made it. */
+  apiReplay(tokenId: string, key: string): Promise<{ status: number; body: unknown; fingerprint: string } | null>;
+  saveApiReplay(tokenId: string, key: string, fingerprint: string, status: number, body: unknown): Promise<void>;
   createMoment(m: Pick<MomentRow, "id" | "account_id" | "campaign_id" | "draft" | "video_placement_id" | "video_code" | "description_placement_id" | "description_code">): Promise<MomentRow>;
   moment(id: string): Promise<MomentRow | null>;
   momentsByCampaign(campaignId: string): Promise<MomentRow[]>;
@@ -124,4 +141,24 @@ export class MemoryDb implements Db {
     const r = this.indexRows.find((e) => e.id === id)!;
     r.status = status; r.reviewed_by = by; r.reviewed_at = this.now(); r.review_note = note;
   }
+
+  tokenRows: ApiToken[] = [];
+  tokenHits = new Map<string, number>();
+  replays = new Map<string, { status: number; body: unknown; fingerprint: string }>();
+  async createApiToken(t: Pick<ApiToken, "account_id" | "name" | "token_hash" | "scopes" | "created_by">) {
+    const row: ApiToken = { ...t, id: crypto.randomUUID(), created_at: this.now(), last_used_at: null, revoked_at: null };
+    this.tokenRows.push(row);
+    return { ...row };
+  }
+  async apiTokens(accountId: string) { return this.tokenRows.filter((t) => t.account_id === accountId).map((t) => ({ ...t })); }
+  async apiTokenByHash(hash: string) { const t = this.tokenRows.find((x) => x.token_hash === hash); return t ? { ...t } : null; }
+  async revokeApiToken(id: string, accountId: string) { const t = this.tokenRows.find((x) => x.id === id && x.account_id === accountId); if (t && !t.revoked_at) t.revoked_at = this.now(); }
+  async hitApiToken(id: string, minute: string) {
+    const k = `${id}|${minute}`, n = (this.tokenHits.get(k) ?? 0) + 1;
+    this.tokenHits.set(k, n);
+    const t = this.tokenRows.find((x) => x.id === id); if (t) t.last_used_at = this.now();
+    return n;
+  }
+  async apiReplay(tokenId: string, key: string) { return this.replays.get(`${tokenId}|${key}`) ?? null; }
+  async saveApiReplay(tokenId: string, key: string, fingerprint: string, status: number, body: unknown) { if (!this.replays.has(`${tokenId}|${key}`)) this.replays.set(`${tokenId}|${key}`, { status, body: structuredClone(body), fingerprint }); }
 }
