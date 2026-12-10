@@ -77,6 +77,13 @@ contacting creators or merchants, anything in StorefrontQR.
 - [ ] Selling or entering a sponsored placement (no dashboard path, no billing, no terms): needs James's approval before anything is built.
 - [ ] Pilot: one creator, one market, two dishes, verified partners; TV QR versus link-only chapters.
 
+## Media tools (from the original brief, phase 3)
+
+- [x] "Will it scan?" check: printed size against scan distance, and on-screen size and seconds for TV and video overlays (`src/qr/scannability.ts`). Starting rules of thumb; not yet tuned by device tests, and the screen says so.
+- [ ] Device tests to tune those rules: printed codes at three sizes scanned at the promised distances, and a code filmed on a TV.
+- [ ] CSV bulk placement create.
+- [ ] Spec sheet PDF per placement; EPS export.
+
 ## Known limits today
 
 - Moment pages are built per request from two KV reads; the edge page store exists but is off because it measured slower.

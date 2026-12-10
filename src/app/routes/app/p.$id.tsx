@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { MEDIA_FIELDS, MEDIA_LABEL } from "../../../lib/domain";
 import type { ExportKind } from "../../../qr/export";
+import { ScanCheckPanel } from "../../components/scan-check";
 import { DestinationEditor, Shell, SourceChip, describeDestination } from "../../components/ui";
 import { getPlacement } from "../../server/fns";
 
@@ -63,6 +64,8 @@ function PlacementPage() {
               ))}
             </ul>
           </section>
+
+          <ScanCheckPanel media={placement.media} modules={qr.modules} />
         </div>
       </div>
     </Shell>

@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ACTION_LABEL, stamp, type MomentDraft } from "../../../lib/moment-domain";
 import type { ActionType } from "../../../moments/types";
 import { ErrorLine, Shell, useAction } from "../../components/ui";
+import { ScanResult } from "../../components/scan-check";
+import { checkOnScreen } from "../../../qr/scannability";
 import { getMoment, previewMoment, publishMoment, saveMoment, suggestEntry } from "../../server/fns";
 
 export const Route = createFileRoute("/app/m/$id")({ loader: ({ params }) => getMoment({ data: { id: params.id } }), component: MomentPage });
@@ -326,6 +328,10 @@ function Export({ data, cardLabel, cardHint, onCard, canEdit }: { data: Data; ca
             <div><label className="label" htmlFor="f-cardHint">Small line</label><input id="f-cardHint" className="field" maxLength={26} placeholder="Scan for this near you" value={cardHint} disabled={!canEdit} onChange={(e) => onCard("cardHint", e.target.value)} /></div>
           </div>
           <p className="mt-1 text-[12px] text-mute">Save the draft to see new text on the card.</p>
+          <div className="mt-5 border-t border-line pt-4" id="overlay-scan-check">
+            <h3 className="text-[15px] font-semibold">Will it scan from the video?</h3>
+            <ScanResult result={checkOnScreen({ heightShare: (mine.qr.pixelsPerModule * (mine.qr.modules + 8)) / 1080, seconds: data.draft.endSec - data.draft.startSec, modules: mine.qr.modules, insideSafeArea: true })} />
+          </div>
         </div>
         <div className="grid content-start gap-3">
           <div className="grid gap-2 sm:grid-cols-3">
