@@ -1,6 +1,8 @@
-import { Resvg } from "@resvg/resvg-js";
 import { PDFDocument, cmyk, rgb } from "pdf-lib";
 import { darkRuns, type QrMatrix } from "./matrix";
+import { encodePng } from "./png";
+
+// Pure JavaScript only: this file runs in the app Worker as well as in Node.
 
 export const QUIET_ZONE = 4; // modules, the QR standard's minimum
 
@@ -16,12 +18,40 @@ export function toSvg(m: QrMatrix, colors: Colors = PRINT_COLORS): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges">${bg}<path fill="${colors.fg}" d="${d}"/></svg>`;
 }
 
-/** PNG at a whole number of pixels per module, so edges stay sharp. */
-export function toPng(m: QrMatrix, opts: { minWidth?: number; colors?: Colors } = {}): Uint8Array {
+export function hexToRgb(hex: string): [number, number, number] {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) throw new Error(`colour must be #rrggbb, got ${hex}`);
+  const n = parseInt(m[1]!, 16);
+  return [n >> 16, (n >> 8) & 255, n & 255];
+}
+
+export interface Pixels { data: Uint8Array; width: number; height: number }
+
+/** RGBA pixels at a whole number of pixels per module, so edges stay sharp. A null background is transparent. */
+export function toPixels(m: QrMatrix, opts: { minWidth?: number; colors?: Colors } = {}): Pixels {
+  const colors = opts.colors ?? PRINT_COLORS;
   const total = m.size + QUIET_ZONE * 2;
-  const perModule = Math.max(1, Math.ceil((opts.minWidth ?? 1024) / total));
-  const svg = toSvg(m, opts.colors ?? PRINT_COLORS);
-  return new Resvg(svg, { fitTo: { mode: "width", value: total * perModule } }).render().asPng();
+  const s = Math.max(1, Math.ceil((opts.minWidth ?? 1024) / total));
+  const width = total * s;
+  const data = new Uint8Array(width * width * 4);
+  if (colors.bg) {
+    const [r, g, b] = hexToRgb(colors.bg);
+    for (let i = 0; i < data.length; i += 4) { data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255; }
+  }
+  const [r, g, b] = hexToRgb(colors.fg);
+  for (const run of darkRuns(m)) {
+    for (let y = (run.y + QUIET_ZONE) * s; y < (run.y + QUIET_ZONE + 1) * s; y++) {
+      for (let x = (run.x + QUIET_ZONE) * s; x < (run.x + run.w + QUIET_ZONE) * s; x++) {
+        const i = (y * width + x) * 4;
+        data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
+      }
+    }
+  }
+  return { data, width, height: width };
+}
+
+export async function toPng(m: QrMatrix, opts: { minWidth?: number; colors?: Colors } = {}): Promise<Uint8Array> {
+  return encodePng(toPixels(m, opts));
 }
 
 /** Vector PDF. CMYK by default: 100% K only, the way printers want a code. */
@@ -36,13 +66,7 @@ export async function toPdf(m: QrMatrix, opts: { widthPt?: number; colorSpace?: 
   page.drawRectangle({ x: 0, y: 0, width, height: width, color: useCmyk ? cmyk(0, 0, 0, 0) : rgb(1, 1, 1) });
   const ink = useCmyk ? cmyk(0, 0, 0, 1) : rgb(0, 0, 0);
   for (const r of darkRuns(m)) {
-    page.drawRectangle({
-      x: (r.x + QUIET_ZONE) * s,
-      y: width - (r.y + QUIET_ZONE + 1) * s,
-      width: r.w * s,
-      height: s,
-      color: ink,
-    });
+    page.drawRectangle({ x: (r.x + QUIET_ZONE) * s, y: width - (r.y + QUIET_ZONE + 1) * s, width: r.w * s, height: s, color: ink });
   }
   return doc.save();
 }

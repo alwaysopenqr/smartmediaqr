@@ -3,3 +3,5 @@ dist-scan
 exports
 .wrangler
 .dev.vars
+dist
+.tanstack

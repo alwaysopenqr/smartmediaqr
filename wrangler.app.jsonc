@@ -1,0 +1,15 @@
+{
+  // App Worker (dashboard, editor, API). Staging only; production is a hard stop for James.
+  "name": "smartmediaqr-app-staging",
+  "main": "@tanstack/react-start/server-entry",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "kv_namespaces": [
+    // smartmediaqr-codes-staging: the same store the scan Worker reads.
+    { "binding": "CODES", "id": "7cdadd5f21e6475e9222ecf693737dc0" }
+  ],
+  "vars": {
+    "SCAN_BASE_URL": "https://smartmediaqr-scan-staging.calm-snow-089c.workers.dev"
+  }
+}
