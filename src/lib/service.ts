@@ -1,3 +1,4 @@
+import { BULK, bulkKey } from "./bulk";
 import type { MediaProfile } from "../qr/matrix";
 import { FIXTURES } from "../../fixtures";
 import type { EdgeGeo } from "../moments/markets";
@@ -141,6 +142,29 @@ export class Service {
         if (!(e instanceof CodeTakenError) || attempt >= 9) throw e;
       }
     }
+  }
+
+  /**
+   * One batch of a bulk upload. The browser sends the rows a few at a time, so
+   * a long list never outruns one request. A row whose name and media already
+   * exist in the campaign is skipped, which makes a retry after a dropped
+   * connection safe.
+   */
+  async createPlacementsBatch(campaignId: string, input: unknown): Promise<{ added: number; skipped: number }> {
+    const campaign = await this.db.campaign(campaignId);
+    if (!campaign) throw new NotFoundError("Not found.");
+    await this.can(campaign.account_id, true);
+    if (!Array.isArray(input) || input.length === 0 || input.length > BULK.batch) throw new InputError("Reload the page and try the upload again.");
+    const have = new Set((await this.db.placementsByCampaign(campaignId)).map((p) => bulkKey(p.media, p.name)));
+    let added = 0, skipped = 0;
+    for (const raw of input) {
+      const r = (raw ?? {}) as Record<string, unknown>;
+      const name = requireName(typeof r.name === "string" ? r.name : ""), media = requireMedia(typeof r.media === "string" ? r.media : "");
+      if (have.has(bulkKey(media, name))) { skipped++; continue; }
+      await this.createPlacement(campaignId, { name, media, details: r.details });
+      have.add(bulkKey(media, name)); added++;
+    }
+    return { added, skipped };
   }
 
   async setPlacementDestination(id: string, input: unknown): Promise<void> {
