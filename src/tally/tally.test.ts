@@ -168,6 +168,27 @@ describe("campaign results", () => {
     await w.james.clearAirings(w.c.id);
     expect((await w.james.airingReport(w.c.id, NOW)).count).toBe(0);
   });
+  it("counts days in the viewer's zone: an evening scan belongs to that evening, and the window ends today there", async () => {
+    const w = await world();
+    const add = (hour: string, n = 1) => { for (let i = 0; i < n; i++) w.t.add(hour, point({ code: w.p.code, placementId: w.p.id })); };
+    add("2026-12-10T05", 2); // 9 PM Pacific on Dec 9
+    add("2026-12-10T17", 3); // 9 AM Pacific on Dec 10
+    add("2026-12-04T07", 4); // 11 PM Pacific on Dec 3: the day before a 7-day window that starts Dec 4
+    add("2026-12-04T08", 5); // midnight Pacific, Dec 4: the window's first hour
+    const la = await w.james.results(w.c.id, 7, NOW, "America/Los_Angeles");
+    expect(la.zone).toBe("America/Los_Angeles");
+    expect(la.daily.map((d) => d.day)).toEqual(["2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"]);
+    expect([la.daily[0]!.arrivals, la.daily.at(-2)!.arrivals, la.daily.at(-1)!.arrivals]).toEqual([5, 2, 3]);
+    expect(la.total.total.qrPathArrivals).toBe(10); // the 4 from Dec 3 Pacific are outside, in the chart and in the total alike
+    const utc = await w.james.results(w.c.id, 7, NOW);
+    expect(utc.daily.at(-1)).toMatchObject({ day: "2026-12-10", arrivals: 5 });
+    expect(utc.total.total.qrPathArrivals).toBe(14);
+    // late evening in Honolulu is already tomorrow in UTC: the window still ends on Honolulu's today
+    const hnl = await w.james.results(w.c.id, 7, new Date("2026-12-11T03:00:00Z"), "Pacific/Honolulu");
+    expect(hnl.daily.at(-1)!.day).toBe("2026-12-10");
+    expect((await w.james.results(w.c.id, 7, NOW, "Not/AZone")).zone).toBe("UTC");
+    expect((await w.james.results(w.c.id, 7, NOW, "<script>")).zone).toBe("UTC");
+  });
   it("says the counts are unavailable instead of showing zeros", async () => {
     const w = await world(); w.setDown(true);
     const r = await w.james.results(w.c.id, 7, NOW);

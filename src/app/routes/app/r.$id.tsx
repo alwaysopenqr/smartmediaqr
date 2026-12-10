@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ErrorLine, Shell, useAction } from "../../components/ui";
 import type { AiringView } from "../../../lib/service";
 import { METRIC_NOTES, type Count, type Summary } from "../../../lib/metrics";
@@ -8,9 +8,9 @@ import { clearAirings, getResults, uploadAirings } from "../../server/fns";
 
 const WINDOWS = [7, 28, 90] as const;
 export const Route = createFileRoute("/app/r/$id")({
-  validateSearch: (s: Record<string, unknown>) => ({ days: WINDOWS.includes(Number(s.days) as never) ? Number(s.days) : 28 }),
-  loaderDeps: ({ search }) => ({ days: search.days }),
-  loader: ({ params, deps }) => getResults({ data: { id: params.id, days: deps.days } }),
+  validateSearch: (s: Record<string, unknown>): { days: number; tz?: string } => ({ days: WINDOWS.includes(Number(s.days) as never) ? Number(s.days) : 28, ...(typeof s.tz === "string" && /^[A-Za-z0-9_+\/-]{3,40}$/.test(s.tz) ? { tz: s.tz } : {}) }),
+  loaderDeps: ({ search }) => ({ days: search.days, tz: search.tz }),
+  loader: ({ params, deps }) => getResults({ data: { id: params.id, days: deps.days, tz: deps.tz ?? "UTC" } }),
   component: ResultsPage,
 });
 
@@ -61,7 +61,7 @@ function DailyBars({ daily }: { daily: { day: string; arrivals: number; taps: nu
           );
         })}
       </svg>
-      <figcaption className="mt-1 text-[12px] text-mute">Days are UTC. Automated requests and staging simulations are left out.</figcaption>
+      <figcaption className="mt-1 text-[12px] text-mute">Automated requests and staging simulations are left out.</figcaption>
     </figure>
   );
 }
@@ -144,6 +144,14 @@ function ResultsPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate({ from: Route.fullPath });
   const [table, setTable] = useState(false);
+  const search = Route.useSearch();
+  // The first visit has no zone in the address: use the browser's, once.
+  useEffect(() => {
+    if (search.tz) return;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz && tz !== "UTC") navigate({ search: (prev) => ({ ...prev, tz }), replace: true });
+  }, [search.tz]);
+  const zoneChoices = [...new Set([data.zone, ...ZONES.map(([v]) => v)])];
   const t = data.total.total, ex = data.total.excluded;
   const arrivals = t.qrPathArrivals + t.descriptionClicks;
   const taps = Object.entries(t.taps).sort((a, b) => b[1] - a[1]);
@@ -156,7 +164,7 @@ function ResultsPage() {
         <h1 className="text-[30px] font-semibold tracking-tight">{data.campaign.name}</h1>
         <div role="group" aria-label="Time range" className="flex rounded-lg border border-white/10 p-0.5 text-[13px]">
           {WINDOWS.map((w) => (
-            <button key={w} aria-pressed={data.days === w} className={`min-h-9 rounded-md px-3 ${data.days === w ? "bg-white/10 text-white" : "text-mute hover:text-white"}`} onClick={() => navigate({ search: { days: w } })}>Last {w} days</button>
+            <button key={w} aria-pressed={data.days === w} className={`min-h-9 rounded-md px-3 ${data.days === w ? "bg-white/10 text-white" : "text-mute hover:text-white"}`} onClick={() => navigate({ search: (prev) => ({ ...prev, days: w }) })}>Last {w} days</button>
           ))}
         </div>
       </div>
@@ -183,10 +191,15 @@ function ResultsPage() {
                 <button className="text-[13px] font-medium text-signal underline-offset-4 hover:underline" aria-expanded={table} onClick={() => setTable(!table)}>{table ? "Hide the table" : "Show as a table"}</button>
               </div>
               <DailyBars daily={data.daily} />
+              <label className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-mute">Days are counted in
+                <select aria-label="Time zone for days" className="rounded-md border border-white/10 bg-ink px-2 py-1 text-white" value={data.zone} onChange={(e) => navigate({ search: (prev) => ({ ...prev, tz: e.target.value }) })}>
+                  {zoneChoices.map((z) => <option key={z} value={z}>{ZONES.find(([v]) => v === z)?.[1] ?? z.replace(/_/g, " ")}{z !== "UTC" && ZONES.some(([v]) => v === z) ? " time" : ""}</option>)}
+                </select>
+              </label>
               {table && (
                 <div className="mt-4 max-h-72 overflow-auto">
                   <table className="w-full text-left text-[13px]">
-                    <thead className="text-mute"><tr><th className="py-1 font-medium">Day (UTC)</th><th className="py-1 text-right font-medium">Requests</th><th className="py-1 text-right font-medium">Taps</th></tr></thead>
+                    <thead className="text-mute"><tr><th className="py-1 font-medium">Day</th><th className="py-1 text-right font-medium">Requests</th><th className="py-1 text-right font-medium">Taps</th></tr></thead>
                     <tbody>{data.daily.slice().reverse().map((d) => <tr key={d.day} className="border-t border-white/5"><td className="py-1">{dayLabel(d.day)}</td><td className="py-1 text-right tabular-nums">{num(d.arrivals)}</td><td className="py-1 text-right tabular-nums">{num(d.taps)}</td></tr>)}</tbody>
                   </table>
                 </div>
