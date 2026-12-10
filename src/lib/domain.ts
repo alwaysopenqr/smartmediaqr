@@ -1,10 +1,14 @@
 import type { MediaProfile } from "../qr/matrix";
+import { parsePage, type PageModel } from "../pages/model";
+import { renderPage } from "../pages/render";
 
 /** What a placement, a campaign's evergreen or an account's default can point to. */
+
 export type Destination =
   /** `until`: this destination ends then (ISO time); after it, scans follow the fallback chain. Placements only. */
   | { kind: "url"; url: string; until?: string }
-  | { kind: "page"; html: string; until?: string }
+  /** `page`: the model a SmartMediaQR landing page was rendered from. `html` is always that render; the scan path stores only `html`. */
+  | { kind: "page"; html: string; until?: string; page?: PageModel }
   /** One entry (the on-video QR or the description link) of a moment. Set only by the moment service. */
   | { kind: "moment"; momentId: string; entry: "video" | "description" };
 
@@ -53,7 +57,13 @@ export function parseExternalUrl(input: string): string {
 
 export function parseDestination(input: unknown): Destination | null {
   if (input == null) return null;
-  const d = input as { kind?: string; url?: string; html?: string; until?: unknown };
+  const d = input as { kind?: string; url?: string; html?: string; until?: unknown; page?: unknown };
+  if (d.kind === "page" && d.page != null) {
+    // A landing page: the server renders it from the model, so nothing a browser sends becomes the page as it is.
+    const { page } = parsePage(d.page);
+    // An offer's own end date is when the code moves on to the evergreen destination.
+    return { kind: "page", html: renderPage(page), page, ...parseUntil(page.type === "offer" ? page.ends : undefined) };
+  }
   const until = parseUntil(d.until);
   if (d.kind === "url" && typeof d.url === "string") return { kind: "url", url: parseExternalUrl(d.url), ...until };
   if (d.kind === "page" && typeof d.html === "string" && d.html.trim()) {
@@ -70,6 +80,11 @@ function parseUntil(input: unknown): { until?: string } {
   if (Number.isNaN(t)) throw new InputError("That end time could not be read.");
   if (t > Date.now() + 5 * 366 * 86_400_000) throw new InputError("The end time is more than five years away.");
   return { until: new Date(t).toISOString() };
+}
+/** A destination as the scan Worker needs it: the rendered page without the model behind it. */
+export function forScan<T extends { kind: string }>(d: T): T {
+  if (d.kind !== "page" || !("page" in d)) return d;
+  const { page: _page, ...rest } = d as T & { page?: unknown }; return rest as unknown as T;
 }
 /** When this destination ends, if it does. */
 export const untilOf = (d: Destination | null): string | null => (d && d.kind !== "moment" && d.until ? d.until : null);
