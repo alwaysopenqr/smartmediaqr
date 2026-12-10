@@ -2,8 +2,9 @@ import type { MediaProfile } from "../qr/matrix";
 
 /** What a placement, a campaign's evergreen or an account's default can point to. */
 export type Destination =
-  | { kind: "url"; url: string }
-  | { kind: "page"; html: string }
+  /** `until`: this destination ends then (ISO time); after it, scans follow the fallback chain. Placements only. */
+  | { kind: "url"; url: string; until?: string }
+  | { kind: "page"; html: string; until?: string }
   /** One entry (the on-video QR or the description link) of a moment. Set only by the moment service. */
   | { kind: "moment"; momentId: string; entry: "video" | "description" };
 
@@ -17,7 +18,8 @@ export interface Placement {
 }
 
 /** What the scan Worker reads from KV under `p:{code}`. Keep in step with src/scan-worker/handler.ts. */
-export type StoredDestination = (Destination | { kind: "none" }) & { placementId: string; campaignId: string; version: number };
+/** `after`: what the code opens once its own destination's end time has passed. */
+export type StoredDestination = (Destination | { kind: "none" }) & { placementId: string; campaignId: string; version: number; after?: { kind: "url"; url: string } | { kind: "page"; html: string } | { kind: "none" } };
 
 // No 0/O, 1/l/I: a code may be read aloud or typed from a spec sheet.
 const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -51,19 +53,37 @@ export function parseExternalUrl(input: string): string {
 
 export function parseDestination(input: unknown): Destination | null {
   if (input == null) return null;
-  const d = input as { kind?: string; url?: string; html?: string };
-  if (d.kind === "url" && typeof d.url === "string") return { kind: "url", url: parseExternalUrl(d.url) };
+  const d = input as { kind?: string; url?: string; html?: string; until?: unknown };
+  const until = parseUntil(d.until);
+  if (d.kind === "url" && typeof d.url === "string") return { kind: "url", url: parseExternalUrl(d.url), ...until };
   if (d.kind === "page" && typeof d.html === "string" && d.html.trim()) {
     if (d.html.length > 500_000) throw new InputError("The page is too large.");
-    return { kind: "page", html: d.html };
+    return { kind: "page", html: d.html, ...until };
   }
   throw new InputError("Choose a web address or a page.");
 }
 
-/** Fallback chain (brief 4.3): placement, then campaign evergreen, then account default. */
-export function resolveDestination(p: Pick<Placement, "destination">, c: Pick<Campaign, "evergreen_destination">, a: Pick<Account, "default_destination">):
+/** An end time, if one was given: a real moment, stored as ISO. An empty value means no end. */
+function parseUntil(input: unknown): { until?: string } {
+  if (input == null || input === "") return {};
+  const t = typeof input === "string" ? Date.parse(input) : NaN;
+  if (Number.isNaN(t)) throw new InputError("That end time could not be read.");
+  if (t > Date.now() + 5 * 366 * 86_400_000) throw new InputError("The end time is more than five years away.");
+  return { until: new Date(t).toISOString() };
+}
+/** When this destination ends, if it does. */
+export const untilOf = (d: Destination | null): string | null => (d && d.kind !== "moment" && d.until ? d.until : null);
+export const hasEnded = (d: Destination | null, now: Date): boolean => { const u = untilOf(d); return !!u && now.getTime() >= Date.parse(u); };
+/** The same destination with no end time: an evergreen or a default never ends. */
+export function withoutEnd(d: Destination | null): Destination | null {
+  if (!d || d.kind === "moment" || !d.until) return d;
+  const { until: _until, ...rest } = d; return rest as Destination;
+}
+
+/** Fallback chain (brief 4.3): placement (until it ends), then campaign evergreen, then account default. */
+export function resolveDestination(p: Pick<Placement, "destination">, c: Pick<Campaign, "evergreen_destination">, a: Pick<Account, "default_destination">, now = new Date()):
   { source: "placement" | "campaign" | "account" | "none"; destination: Destination | null } {
-  if (p.destination) return { source: "placement", destination: p.destination };
+  if (p.destination && !hasEnded(p.destination, now)) return { source: "placement", destination: p.destination };
   if (c.evergreen_destination) return { source: "campaign", destination: c.evergreen_destination };
   if (a.default_destination) return { source: "account", destination: a.default_destination };
   return { source: "none", destination: null };

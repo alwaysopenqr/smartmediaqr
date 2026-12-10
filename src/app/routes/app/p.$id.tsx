@@ -3,7 +3,7 @@ import { useState } from "react";
 import { MEDIA_FIELDS, MEDIA_LABEL } from "../../../lib/domain";
 import type { ExportKind } from "../../../qr/export";
 import { ScanCheckPanel } from "../../components/scan-check";
-import { DestinationEditor, Shell, SourceChip, describeDestination } from "../../components/ui";
+import { DestinationEditor, LocalTime, Shell, SourceChip, describeDestination } from "../../components/ui";
 import { getPlacement } from "../../server/fns";
 
 export const Route = createFileRoute("/app/p/$id")({ loader: ({ params }) => getPlacement({ data: { id: params.id } }), component: PlacementPage });
@@ -20,6 +20,7 @@ const KIND_LABEL: Record<ExportKind, { title: string; note: string }> = {
 
 function PlacementPage() {
   const { account, campaign, placement, live, role, scanUrl, qr } = Route.useLoaderData();
+  const ownEnd = placement.destination && placement.destination.kind !== "moment" ? placement.destination.until ?? null : null;
   const [copied, setCopied] = useState(false);
   const facts = MEDIA_FIELDS[placement.media].filter((f) => placement.details[f.key]);
   return (
@@ -47,6 +48,13 @@ function PlacementPage() {
               <SourceChip source={live.source} />
             </div>
             <p className="mt-1 break-all text-[15px] text-white">{describeDestination(live.destination)}</p>
+            {ownEnd && (
+              <p id="dest-end-note" className="mt-2 rounded-lg border border-line px-3 py-2 text-[14px]">
+                {live.source === "placement"
+                  ? <>Until <LocalTime iso={ownEnd} />. After that, scans go to the campaign's evergreen destination.</>
+                  : <>Its own destination ended <LocalTime iso={ownEnd} />, so scans now follow the {live.source === "campaign" ? "campaign's evergreen" : live.source === "account" ? "account's default" : "default page"}.</>}
+              </p>
+            )}
             <p className="mb-4 mt-1 text-[14px] text-mute">Change it any time. The printed code stays the same.</p>
             <DestinationEditor scope="placement" id={placement.id} current={placement.destination} clearLabel="Clear and use the campaign evergreen" canEdit={role !== "viewer"} />
           </section>

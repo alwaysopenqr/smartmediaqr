@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import scanWorker from "../scan-worker/handler";
 import type { Env } from "../scan-worker/handler";
 import { MemoryDb } from "./db";
@@ -48,6 +48,57 @@ describe("placements and publishing", () => {
     const stored = JSON.parse(w.kv.get(`p:${p.code}`)!);
     expect(stored).toMatchObject({ placementId: p.id, campaignId: c.id, version: 5 });
     expect(w.db.publications.map((x) => x.source)).toEqual(["none", "account", "campaign", "placement", "campaign"]);
+  });
+
+  describe("a destination with an end time", () => {
+    afterEach(() => vi.useRealTimers());
+    it("opens until its end, then the evergreen, switching on the scan Worker's clock with no republish", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2027-03-01T12:00:00Z"));
+      const w = world(), james = w.as("james");
+      const c = await james.createCampaign("Spring flight");
+      const p = await james.createPlacement(c.id, { name: "KTLA", media: "tv", details: {} });
+      await james.setCampaignEvergreen(c.id, { kind: "url", url: "https://example.com/always" });
+      await james.setPlacementDestination(p.id, { kind: "url", url: "https://example.com/spring", until: "2027-03-31T23:59:00-07:00" });
+      const version = (await james.placement(p.id)).placement.published_version;
+      expect((await james.placement(p.id)).live).toMatchObject({ source: "placement", destination: { url: "https://example.com/spring", until: "2027-04-01T06:59:00.000Z" } });
+      expect((await w.scan(p.code)).location).toBe("https://example.com/spring");
+      vi.setSystemTime(new Date("2027-04-01T06:58:59Z"));
+      expect((await w.scan(p.code)).location).toBe("https://example.com/spring");
+      vi.setSystemTime(new Date("2027-04-01T06:59:00Z"));
+      expect((await w.scan(p.code)).location).toBe("https://example.com/always");
+      // Nothing was republished to make that happen, and the dashboard says the same as the scan.
+      expect((await james.placement(p.id)).placement.published_version).toBe(version);
+      expect((await james.placement(p.id)).live).toMatchObject({ source: "campaign", destination: { url: "https://example.com/always" } });
+    });
+    it("follows a later change to the evergreen, falls to the default page when there is none, and can be extended or removed", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2027-03-01T12:00:00Z"));
+      const w = world(), james = w.as("james");
+      const c = await james.createCampaign("Spring flight");
+      const p = await james.createPlacement(c.id, { name: "KTLA", media: "tv", details: {} });
+      await james.setPlacementDestination(p.id, { kind: "url", url: "https://example.com/spring", until: "2027-03-10T00:00:00Z" });
+      vi.setSystemTime(new Date("2027-03-11T00:00:00Z"));
+      // No evergreen and no account default: a page, never a 404 or an "expired" notice.
+      const none = await w.scan(p.code);
+      expect(none.status).toBe(200); expect(none.body).not.toMatch(/expired|closed/i);
+      // The evergreen is set after the end time was saved: the ended code follows it.
+      await james.setCampaignEvergreen(c.id, { kind: "url", url: "https://example.com/always" });
+      expect((await w.scan(p.code)).location).toBe("https://example.com/always");
+      // Extending the end time brings the destination back; removing it makes it permanent.
+      await james.setPlacementDestination(p.id, { kind: "url", url: "https://example.com/spring", until: "2027-03-20T00:00:00Z" });
+      expect((await w.scan(p.code)).location).toBe("https://example.com/spring");
+      await james.setPlacementDestination(p.id, { kind: "url", url: "https://example.com/spring" });
+      vi.setSystemTime(new Date("2028-01-01T00:00:00Z"));
+      expect((await w.scan(p.code)).location).toBe("https://example.com/spring");
+    });
+    it("refuses an unreadable end time, and an evergreen never ends", async () => {
+      const w = world(), james = w.as("james");
+      const c = await james.createCampaign("Spring flight");
+      const p = await james.createPlacement(c.id, { name: "KTLA", media: "tv", details: {} });
+      await expect(james.setPlacementDestination(p.id, { kind: "url", url: "https://example.com/x", until: "next tuesday" })).rejects.toThrow("That end time could not be read.");
+      await james.setCampaignEvergreen(c.id, { kind: "url", url: "https://example.com/always", until: "2020-01-01T00:00:00Z" });
+      expect((await james.campaign(c.id)).campaign.evergreen_destination).toEqual({ kind: "url", url: "https://example.com/always" });
+      expect((await w.scan(p.code)).location).toBe("https://example.com/always");
+    });
   });
 
   it("an evergreen change leaves a placement with its own destination alone", async () => {

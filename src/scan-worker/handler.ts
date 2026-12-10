@@ -30,10 +30,24 @@ export interface Env {
   SPONSORED?: string;
 }
 
+/** What a code opens once its own destination's end time has passed. */
+type After = { kind: "url"; url: string } | { kind: "page"; html: string } | { kind: "none" };
+
+/**
+ * A destination with an end time gives way to what follows it, on this Worker's clock.
+ * The placement and campaign stay on the record, so the scan is still counted for them.
+ */
+export function afterEnd(dest: StoredDestination | null, nowMs: number): { dest: StoredDestination | null; ended: boolean } {
+  if (!dest || (dest.kind !== "url" && dest.kind !== "page") || !dest.until) return { dest, ended: false };
+  const end = Date.parse(dest.until);
+  if (Number.isNaN(end) || nowMs < end) return { dest, ended: false };
+  return { dest: { ...(dest.after ?? { kind: "none" }), placementId: dest.placementId, campaignId: dest.campaignId, version: dest.version }, ended: true };
+}
+
 /** What publish stores under `p:{code}` (and under `default`). */
 export type StoredDestination =
-  | { kind: "page"; html: string; placementId?: string; campaignId?: string; version?: number }
-  | { kind: "url"; url: string; placementId?: string; campaignId?: string; version?: number }
+  | { kind: "page"; html: string; placementId?: string; campaignId?: string; version?: number; until?: string; after?: After }
+  | { kind: "url"; url: string; placementId?: string; campaignId?: string; version?: number; until?: string; after?: After }
   /** A placement with no destination anywhere yet: it opens the default page, and its scans still count for its campaign. */
   | { kind: "none"; placementId?: string; campaignId?: string; version?: number }
   | MomentEntry;
@@ -221,6 +235,10 @@ export default {
     let source = "placement";
     try {
       if (code) dest = await env.CODES.get<StoredDestination>(`p:${code}`, { type: "json", cacheTtl: KV_CACHE_TTL });
+      // Staging can ask "what would this open at that time?"; such requests are counted as simulations.
+      const simAt = env.SIMULATE === "on" ? Date.parse(new URL(req.url).searchParams.get("at") ?? "") : NaN;
+      const switched = afterEnd(dest, Number.isNaN(simAt) ? Date.now() : simAt);
+      if (switched.ended) { dest = switched.dest; source = "after-end"; }
       if (dest?.kind === "none") { owner = dest; dest = null; }
       if (!dest) {
         // Unknown code, or a placement with nothing set: the default, then the built-in page.

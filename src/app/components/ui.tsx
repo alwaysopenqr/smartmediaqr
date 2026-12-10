@@ -1,6 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Destination } from "../../lib/domain";
 import { saveDestination, signOut, type Result } from "../server/fns";
 
@@ -58,6 +58,18 @@ export function describeDestination(d: Destination | null): string {
   return d.kind === "url" ? d.url.replace(/^https:\/\//, "").replace(/\/$/, "") : "SmartMediaQR page";
 }
 
+/** An ISO time as a datetime-local value in the browser's zone. */
+function toLocalInput(iso: string): string {
+  const d = new Date(iso), p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+/** A time in the viewer's own zone. Shown after the page loads, so server and browser never disagree. */
+export function LocalTime({ iso }: { iso: string }) {
+  const [text, setText] = useState("");
+  useEffect(() => setText(new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" })), [iso]);
+  return <time dateTime={iso}>{text || iso.slice(0, 10)}</time>;
+}
+
 const SOURCE_LABEL = { placement: "Its own destination", campaign: "Campaign evergreen", account: "Account default", none: "Default page" } as const;
 export function SourceChip({ source }: { source: keyof typeof SOURCE_LABEL }) {
   return <span className="chip">{SOURCE_LABEL[source]}</span>;
@@ -74,18 +86,39 @@ export function DestinationEditor({ scope, id, current, clearLabel, canEdit }: {
   const action = useAction<null>();
   const [url, setUrl] = useState(current?.kind === "url" ? current.url : "");
   const [saved, setSaved] = useState(false);
+  // An end time is for a placement only. The field holds the viewer's local time; it is filled in after
+  // the page loads so the server and the browser never disagree about the zone.
+  const currentEnd = current && current.kind !== "moment" ? current.until ?? null : null;
+  const [end, setEnd] = useState(""), [ends, setEnds] = useState(!!currentEnd);
+  useEffect(() => { setEnd(currentEnd ? toLocalInput(currentEnd) : ""); setEnds(!!currentEnd); }, [currentEnd]);
+  const endIso = scope === "placement" && ends && end && !Number.isNaN(new Date(end).getTime()) ? new Date(end).toISOString() : undefined;
   function submit(e: FormEvent, destination: Destination | null) {
     e.preventDefault(); setSaved(false);
     void action.run(() => save({ data: { scope, id, destination } }), () => { setSaved(true); if (!destination) setUrl(""); });
   }
   return (
-    <form onSubmit={(e) => submit(e, { kind: "url", url })}>
+    <form onSubmit={(e) => submit(e, { kind: "url", url, ...(endIso ? { until: endIso } : {}) })}>
       <label className="label" htmlFor={`dest-${scope}`}>Web address</label>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input id={`dest-${scope}`} className="field" inputMode="url" autoCapitalize="none" placeholder="https://yourbusiness.com/offer" value={url}
           onChange={(e) => { setUrl(e.target.value); setSaved(false); }} disabled={!canEdit} />
         <button className="btn shrink-0" disabled={!canEdit || action.busy || !url.trim()}>{action.busy ? "Publishing…" : "Save and publish"}</button>
       </div>
+      {scope === "placement" && canEdit && (
+        <div className="mt-3">
+          <label className="flex min-h-9 items-center gap-2 text-[14px]">
+            <input id="dest-ends" type="checkbox" className="size-4 accent-[#f5b942]" checked={ends} onChange={(e) => { setEnds(e.target.checked); setSaved(false); }} />
+            Stop on a date (when the ad's run ends)
+          </label>
+          {ends && (
+            <div className="mt-2">
+              <label className="label" htmlFor="dest-end">Ends, in your local time</label>
+              <input id="dest-end" type="datetime-local" className="field sm:max-w-xs" value={end} onChange={(e) => { setEnd(e.target.value); setSaved(false); }} />
+              <p className="mt-1.5 text-[13px] text-mute">After that, scans go to the campaign's evergreen destination. The switch happens by itself at that minute.</p>
+            </div>
+          )}
+        </div>
+      )}
       {current?.kind === "page" && <p className="mt-2 text-[13px] text-mute">This currently opens a SmartMediaQR page. Saving a web address replaces it.</p>}
       <div className="mt-3 flex flex-wrap items-center gap-3 text-[13px]">
         {current && canEdit && (
