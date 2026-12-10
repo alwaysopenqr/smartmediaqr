@@ -174,3 +174,5 @@ Each phase ends with a staging URL, the measured numbers and a short demo checkl
 ## Decisions recorded
 
 - 2026-12-10: repo `alwaysopenqr/smartmediaqr`; stack matches StorefrontQR (TanStack Start, React 19, Vite, Tailwind 4, Cloudflare Workers, Supabase Postgres, Bun, Vitest, Playwright, Stripe), with KV for code lookups and R2 for images and exports.
+- 2026-12-10: the app Worker (`src/app`, `wrangler.app.jsonc`, `bun run build`) uses the service role and checks account membership in `src/lib/service.ts`; row level security is on with no policies. `@cloudflare/vite-plugin` stays on the v1 line (v2 dropped `configPath`). `bun run dev` with no Supabase settings runs on an in-memory database with a fixed local user; a built Worker never does.
+- Worker secrets the app needs on staging: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (set with `wrangler secret put -c wrangler.app.jsonc`, never committed).

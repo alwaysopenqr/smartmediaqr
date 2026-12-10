@@ -1,0 +1,57 @@
+import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
+import { getCookies, getRequest, setCookie } from "@tanstack/react-start/server";
+import { env as workerEnv } from "cloudflare:workers";
+import { MemoryDb, type Db } from "../../lib/db";
+import { SupabaseDb } from "../../lib/db-supabase";
+import { Service, type Session } from "../../lib/service";
+
+export interface AppEnv {
+  CODES: KVNamespace;
+  SCAN_BASE_URL: string;
+  SUPABASE_URL?: string;
+  SUPABASE_ANON_KEY?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  GOOGLE_SIGNIN?: string;
+}
+export const env = workerEnv as unknown as AppEnv;
+
+export const hasDatabase = () => !!(env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.SUPABASE_SERVICE_ROLE_KEY);
+/** Local `vite dev` with no database configured: an in-memory one and a fixed local user. Never in a built Worker. */
+export const localMode = () => import.meta.env.DEV && !hasDatabase();
+
+export class SignedOutError extends Error {}
+export class NoDatabaseError extends Error {}
+
+/** The auth client for this request: the session lives in cookies. */
+export function authClient() {
+  if (!hasDatabase()) throw new NoDatabaseError("The database is not connected yet.");
+  const secure = new URL(getRequest().url).protocol === "https:";
+  return createServerClient(env.SUPABASE_URL!, env.SUPABASE_ANON_KEY!, {
+    cookies: {
+      getAll: () => Object.entries(getCookies()).map(([name, value]) => ({ name, value: value ?? "" })),
+      setAll: (all) => { for (const c of all) setCookie(c.name, c.value, { ...c.options, httpOnly: true, secure, sameSite: "lax", path: "/" }); },
+    },
+  });
+}
+
+const g = globalThis as unknown as { __smqrLocalDb?: MemoryDb };
+
+export async function currentSession(): Promise<Session | null> {
+  if (localMode()) return { userId: "00000000-0000-4000-8000-000000000001", email: "local@smartmediaqr.test" };
+  if (!hasDatabase()) return null;
+  // getUser checks the session with the auth server; a cookie alone is not trusted.
+  const { data } = await authClient().auth.getUser();
+  return data.user?.email ? { userId: data.user.id, email: data.user.email } : null;
+}
+
+export async function service(): Promise<Service> {
+  const session = await currentSession();
+  if (!session) throw hasDatabase() || localMode() ? new SignedOutError("Sign in first.") : new NoDatabaseError("The database is not connected yet.");
+  let db: Db;
+  if (localMode()) db = g.__smqrLocalDb ??= new MemoryDb();
+  else db = new SupabaseDb(createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } }));
+  return new Service(db, { put: (k, v) => env.CODES.put(k, v), delete: (k) => env.CODES.delete(k) }, session);
+}
+
+export const origin = () => new URL(getRequest().url).origin;

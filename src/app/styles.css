@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0d0e11;
+  --color-panel: #15171c;
+  --color-line: #262a33;
+  --color-mute: #9aa0ad;
+  --color-signal: #f5b942;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  body { background: var(--color-ink); color: #f2f3f5; }
+  :focus-visible { outline: 2px solid var(--color-signal); outline-offset: 2px; }
+}
+
+@layer components {
+  .panel { @apply rounded-2xl border border-line bg-panel; }
+  .field { @apply w-full rounded-xl border border-line bg-ink px-3.5 py-2.5 text-[15px] text-white placeholder:text-mute/60; }
+  .label { @apply mb-1.5 block text-[13px] font-medium text-mute; }
+  .btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-signal px-4 text-[15px] font-semibold text-ink transition hover:brightness-110 disabled:opacity-50; }
+  .btn-quiet { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line px-4 text-[15px] font-medium text-white transition hover:border-mute; }
+  .eyebrow { @apply text-[12px] font-semibold uppercase tracking-[0.14em] text-signal; }
+  .chip { @apply inline-flex items-center rounded-full border border-line px-2.5 py-0.5 text-[12px] font-medium text-mute; }
+}
