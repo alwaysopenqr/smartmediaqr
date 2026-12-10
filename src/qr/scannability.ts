@@ -25,7 +25,7 @@ export const RULES = {
 
 const worst = (cs: Check[]): Verdict => (cs.some((c) => c.verdict === "fail") ? "fail" : cs.some((c) => c.verdict === "warn") ? "warn" : "pass");
 /** How much larger a denser code must be than a 33-across one. */
-const density = (modules: number) => Math.max(1, (modules + 8) / BASE_MODULES_ACROSS);
+export const density = (modules: number) => Math.max(1, (modules + 8) / BASE_MODULES_ACROSS);
 const round = (n: number, step: number) => Math.ceil(n / step) * step;
 
 export function formatLength(mm: number, system: "us" | "metric"): string {
