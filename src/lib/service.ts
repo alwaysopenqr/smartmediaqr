@@ -18,7 +18,7 @@ import {
   type IndexEntry, type MomentRow,
 } from "./moment-domain";
 import {
-  cleanDetails, generateCode, InputError, MEDIA_FIELDS, MEDIA_LABEL, parseDestination, parseExternalUrl, resolveDestination,
+  cleanDetails, generateCode, InputError, MEDIA_FIELDS, MEDIA_LABEL, parseDestination, parseExternalUrl, resolveDestination, untilOf, withoutEnd,
   type Account, type Campaign, type Destination, type Placement, type Role, type StoredDestination,
 } from "./domain";
 
@@ -210,22 +210,23 @@ export class Service {
     const campaign = await this.db.campaign(id);
     if (!campaign) throw new NotFoundError("Not found.");
     const account = await this.can(campaign.account_id, true);
-    const evergreen_destination = parseDestination(input);
+    const evergreen_destination = withoutEnd(parseDestination(input));
     await this.db.setCampaignEvergreen(id, evergreen_destination);
     const next = { ...campaign, evergreen_destination };
-    for (const p of await this.db.placementsByCampaign(id)) if (!p.destination) await this.publish(p, next, account);
+    // Also a placement whose own destination ends: what follows the end is stored with its code.
+    for (const p of await this.db.placementsByCampaign(id)) if (!p.destination || untilOf(p.destination)) await this.publish(p, next, account);
   }
 
   async setAccountDefault(input: unknown): Promise<void> {
     const { account } = await this.account();
     await this.can(account.id, true);
-    const default_destination = parseDestination(input);
+    const default_destination = withoutEnd(parseDestination(input));
     await this.db.setAccountDefault(account.id, default_destination);
     const next = { ...account, default_destination };
     const campaigns = new Map((await this.db.campaigns(account.id)).map((c) => [c.id, c]));
     for (const p of await this.db.placementsByAccount(account.id)) {
       const c = campaigns.get(p.campaign_id)!;
-      if (!p.destination && !c.evergreen_destination) await this.publish(p, c, next);
+      if ((!p.destination || untilOf(p.destination)) && !c.evergreen_destination) await this.publish(p, c, next);
     }
   }
 
@@ -613,7 +614,15 @@ export class Service {
   private async publish(p: Placement, c: Campaign, a: Account): Promise<void> {
     const { source, destination } = resolveDestination(p, c, a);
     const version = p.published_version + 1;
-    if (destination) {
+    const own = p.destination && p.destination.kind !== "moment" && p.destination.until ? p.destination : null;
+    if (own) {
+      // An end time: the code carries both what it opens now and what follows, so the switch
+      // happens on the scan Worker's clock at that moment, with nothing to run or forget.
+      const next = withoutEnd(c.evergreen_destination ?? a.default_destination);
+      const after = next && next.kind !== "moment" ? next : { kind: "none" as const };
+      const stored: StoredDestination = { ...own, after, placementId: p.id, campaignId: c.id, version };
+      await this.codes.put(`p:${p.code}`, JSON.stringify(stored));
+    } else if (destination) {
       const stored: StoredDestination = { ...destination, placementId: p.id, campaignId: c.id, version };
       await this.codes.put(`p:${p.code}`, JSON.stringify(stored));
     } else {
