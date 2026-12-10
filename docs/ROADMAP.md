@@ -43,7 +43,7 @@ contacting creators or merchants, anything in StorefrontQR.
 - [x] DIY/product demo (parts list, steps, discontinued model said plainly, labelled successor; invented product).
 - [x] Events and booking as typed fixtures (`fixtures/booking.ts`, `fixtures/event.ts`): on staging at `/BKGtv1` and `/EVTtv1`. A booking or shopping chapter leads with Book or Buy. No dates, seats or tickets are stated.
 - [x] Two moments in one clip switching at the right time (decoded from the compressed MP4 frames, 16:9 and 9:16).
-- [ ] Rendered-video export with cancel, bounded retries, dedupe.
+- [x] Rendered-video export, local tool (`scripts/render-clip.ts`, `src/render/`): the creator's own file plus the pack's manifest; picture size, frame rate, sound and captions kept; one job per source + moments + recipe (reused when done), at most three tries, clean cancel; done only when each code reads back from the compressed output in its range and none outside. Not hosted: no upload, no retention question yet. Not yet tried on real footage or scanned off a TV.
 - [x] Paste-in video link to identify a published video (never fetched). 
 - [ ] Link-only mode that hides the overlay export.
 - [x] Scoped API (`/api/v1/moments`): bearer tokens bound to one account with read / write / publish permissions; create and edit a draft, validate, preview, export assets, explicit publish; retried creates return the first answer; 120 requests a minute per token (migration `20261211100000_api_tokens.sql`, local only).
