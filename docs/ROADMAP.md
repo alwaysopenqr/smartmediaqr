@@ -41,7 +41,7 @@ contacting creators or merchants, anything in StorefrontQR.
 - [ ] Index editing for reviewers: hours, pickup, removed items, permitted photos (today those come only from the demo loader).
 - [x] Italy travel demo (Rome–Florence leg, operators' own route search, closed featured venue said plainly; no departure times). Same in every city. Invented sample venue.
 - [x] DIY/product demo (parts list, steps, discontinued model said plainly, labelled successor; invented product).
-- [ ] Events and booking as typed fixtures.
+- [x] Events and booking as typed fixtures (`fixtures/booking.ts`, `fixtures/event.ts`): on staging at `/BKGtv1` and `/EVTtv1`. A booking or shopping chapter leads with Book or Buy. No dates, seats or tickets are stated.
 - [x] Two moments in one clip switching at the right time (decoded from the compressed MP4 frames, 16:9 and 9:16).
 - [ ] Rendered-video export with cancel, bounded retries, dedupe.
 - [x] Paste-in video link to identify a published video (never fetched). 
