@@ -9,6 +9,7 @@ import { ACTION_KEYS, type MomentEntry, type PublishedMoment, type Result } from
 import { buildView } from "../moments/view";
 import { handleLive, type LiveEnv } from "./live";
 import { pageCacheKey, readPage, storePage } from "./page-cache";
+import { hourOf, type TallyPoint } from "../tally/buckets";
 
 export interface Env {
   /** code -> current destination. Written by publish, read here. */
@@ -23,6 +24,8 @@ export interface Env {
   LIVE?: LiveEnv["LIVE"];
   /** "on" stores built moment pages at the edge, keyed by market, data and minute. Off unless measured to help. */
   EDGE_CACHE?: string;
+  /** Hourly counts per campaign (Durable Object), read by the dashboard. Optional so the Worker runs without it. */
+  TALLY?: { idFromName(name: string): unknown; get(id: never): { add(hour: string, p: TallyPoint): Promise<void> } };
   /** "on" lets a moment's labelled sponsored section show. Off by default: no paid placement appears anywhere. */
   SPONSORED?: string;
 }
@@ -77,9 +80,10 @@ function respond(dest: Exclude<StoredDestination, MomentEntry> | null, env: Env,
 
 interface MomentLog { event: "scan" | "action"; momentId: string; entry: string; market: string; marketHow: string; view: string; resultId: string; action?: string }
 
-function logScan(req: Request, env: Env, code: string, dest: StoredDestination | null, source: string, moment?: MomentLog): void {
-  if (!env.SCANS) return;
+async function logScan(req: Request, env: Env, code: string, dest: StoredDestination | null, source: string, moment?: MomentLog): Promise<void> {
   const { bot, device } = classify(req);
+  await tally(req, env, code, dest, bot, moment).catch(() => {});
+  if (!env.SCANS) return;
   const cf = (req as Request & { cf?: Record<string, unknown> }).cf ?? {};
   // Coarse geo only. No IP address, no precise location.
   env.SCANS.writeDataPoint({
@@ -91,6 +95,19 @@ function logScan(req: Request, env: Env, code: string, dest: StoredDestination |
       moment?.momentId ?? "", moment?.entry ?? "", moment?.market ?? "", moment?.marketHow ?? "", moment?.view ?? "", moment?.resultId ?? "", moment?.action ?? "",
     ],
     doubles: [bot ? 1 : 0, dest?.version ?? 0],
+  });
+}
+
+/** Adds one to the campaign's hourly count. Only a code that belongs to a campaign is counted. */
+async function tally(req: Request, env: Env, code: string, dest: StoredDestination | null, bot: boolean, moment?: MomentLog): Promise<void> {
+  const campaignId = dest?.campaignId;
+  if (!env.TALLY || !campaignId || !/^[0-9a-f-]{36}$/.test(campaignId)) return;
+  const q = new URL(req.url).searchParams;
+  const preview = env.SIMULATE === "on" && (q.has("at") || q.has("geo"));
+  await env.TALLY.get(env.TALLY.idFromName(campaignId) as never).add(hourOf(new Date()), {
+    code, placementId: dest.placementId ?? "", event: moment?.event ?? "scan", momentId: moment?.momentId ?? "",
+    entry: (moment?.entry ?? "") as TallyPoint["entry"], market: moment?.market ?? "", marketHow: moment?.marketHow ?? "",
+    view: moment?.view ?? "", action: moment?.action ?? "", bot, preview,
   });
 }
 

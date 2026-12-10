@@ -161,6 +161,12 @@ export const getLive = (input: unknown) => { const data = obj(input); return rea
   return { campaign: { id: view.campaign.id, name: view.campaign.name }, account: view.account, role: me.role, scanBase: env.SCAN_BASE_URL, ...live };
 }); };
 
+export const getResults = (input: unknown) => { const data = obj(input); return read(async () => {
+  const s = await service();
+  const [view, results] = [await s.campaign(str(data.id)), await s.results(str(data.id), Number(data.days) || 28)];
+  return { campaign: { id: view.campaign.id, name: view.campaign.name }, account: view.account, ...results };
+}); };
+
 export const openLive = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).openLiveChannel(str(data.id)); return null; }); };
 
 export const liveCommand = (input: unknown) => { const data = obj(input); return write(async () => (await service()).liveCommand(str(data.id), data.command, env.SCAN_BASE_URL)); };

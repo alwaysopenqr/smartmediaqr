@@ -9,8 +9,9 @@
     { "binding": "CODES", "id": "7cdadd5f21e6475e9222ecf693737dc0" }
   ],
   // Live channel state: one object per channel, so show and hide are immediate.
-  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveChannel" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveChannel"] }],
+  // Hourly counts per campaign for the results screen: one object per campaign.
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "LiveChannel" }, { "name": "TALLY", "class_name": "Tally" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveChannel"] }, { "tag": "v2", "new_sqlite_classes": ["Tally"] }],
   "analytics_engine_datasets": [{ "binding": "SCANS", "dataset": "smartmediaqr_scans_staging" }],
   // SIMULATE is on for staging only: ?at= and ?geo= simulate a time and an edge location for demos.
   // SPONSORED is on for staging only, to show the labelled section on the one demo moment that carries an

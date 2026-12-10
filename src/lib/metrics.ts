@@ -21,6 +21,8 @@ export interface ScanEvent {
   /** Optional privacy-safe key for one visitor on one day. Not collected today (owner decision pending). */
   visitorDay?: string;
   at: string;
+  /** How many identical requests this row stands for (hourly buckets). Default 1. */
+  n?: number;
 }
 
 export type OutcomeKind = "order" | "redemption" | "booking";
@@ -87,8 +89,9 @@ export function summarize(events: ScanEvent[], outcomes: Outcome[]): Summary {
   const lastSeen = new Map<string, number>();
 
   for (const e of events.slice().sort((a, b) => a.at.localeCompare(b.at))) {
-    if (e.bot) { excluded.bots++; continue; }
-    if (e.preview) { excluded.previews++; continue; }
+    const n = e.n ?? 1;
+    if (e.bot) { excluded.bots += n; continue; }
+    if (e.preview) { excluded.previews += n; continue; }
     if (e.visitorDay) {
       const key = `${e.visitorDay}|${e.event}|${e.entry}|${e.action ?? ""}|${e.resultId}`, t = Date.parse(e.at), prev = lastSeen.get(key);
       lastSeen.set(key, t);
@@ -96,14 +99,14 @@ export function summarize(events: ScanEvent[], outcomes: Outcome[]): Summary {
     }
     const tallies = [total, ...(e.entry === "video" || e.entry === "description" ? [byEntry[e.entry]] : [])];
     for (const t of tallies) {
-      if (e.event === "action") { const k = e.action || "other"; t.taps[k] = (t.taps[k] ?? 0) + 1; continue; }
-      if (e.entry === "description") t.descriptionClicks++; else t.qrPathArrivals++;
-      if (e.view === "results") t.resultsShown++;
-      else if (e.view === "no_match") t.noMatchShown++;
-      else if (e.view === "pick_city") t.cityPickerShown++;
-      if (e.marketHow === "chosen") t.locationCorrections++;
+      if (e.event === "action") { const k = e.action || "other"; t.taps[k] = (t.taps[k] ?? 0) + n; continue; }
+      if (e.entry === "description") t.descriptionClicks += n; else t.qrPathArrivals += n;
+      if (e.view === "results") t.resultsShown += n;
+      else if (e.view === "no_match") t.noMatchShown += n;
+      else if (e.view === "pick_city") t.cityPickerShown += n;
+      if (e.marketHow === "chosen") t.locationCorrections += n;
     }
-    if (e.event === "action") city(e.market).taps++; else city(e.market).arrivals++;
+    if (e.event === "action") city(e.market).taps += n; else city(e.market).arrivals += n;
   }
 
   // Outcomes: the first confirmed row per partner id counts; a later cancel or refund reverses it once.

@@ -8,6 +8,8 @@ import { LIVE, type operatorState } from "../live/state";
 import { overlayCard } from "../overlay/card";
 import { cardSpecFor } from "../overlay/pack";
 import { API_SCOPES, CodeTakenError, ConflictError, type Db } from "./db";
+import { hourOf, toScanEvents, type TallyRow } from "../tally/buckets";
+import { summarize, type Summary } from "./metrics";
 import {
   assembleMoment, cleanDraft, cleanIndexEdit, cleanIndexInput, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
   type IndexEntry, type MomentRow,
@@ -30,6 +32,21 @@ export interface Session { userId: string; email: string }
 
 export type OperatorLive = ReturnType<typeof operatorState>;
 /** How the app reaches a channel on the scan Worker. The write key travels only here, server to server. */
+/** Reads a campaign's hourly counts from the scan Worker. */
+export interface ResultsGateway { read(campaignId: string, sinceHour: string): Promise<TallyRow[]> }
+export const RESULT_WINDOWS = [7, 28, 90] as const;
+export interface CampaignResults {
+  /** False when the counts could not be read; the screen says so instead of showing zeros. */
+  available: boolean;
+  days: number;
+  /** Everything in the campaign: moments and ordinary placements together. */
+  total: Summary;
+  moments: { id: string; label: string; published: boolean; summary: Summary }[];
+  /** Ordinary placements (TV, print, billboard codes): requests per code. */
+  placements: { id: string; name: string; media: string; code: string; arrivals: number }[];
+  /** Per UTC day, oldest first, every day in the window present. */
+  daily: { day: string; arrivals: number; taps: number }[];
+}
 export interface LiveGateway {
   read(channelId: string, writeKey: string): Promise<OperatorLive>;
   command(channelId: string, writeKey: string, body: unknown): Promise<{ ok: boolean; conflict: boolean; error?: string; state: OperatorLive }>;
@@ -47,7 +64,7 @@ export interface LiveView {
  * row in another account is reported as not found, never as forbidden.
  */
 export class Service {
-  constructor(private db: Db, private codes: CodeStore, private session: Session, private live?: LiveGateway) {}
+  constructor(private db: Db, private codes: CodeStore, private session: Session, private live?: LiveGateway, private tally?: ResultsGateway) {}
 
   /** The caller's account; the first sign-in creates one. */
   async account(): Promise<{ account: Account; role: Role }> {
@@ -283,6 +300,42 @@ export class Service {
     if (!campaign) throw new NotFoundError("Not found.");
     await this.can(campaign.account_id, write);
     return campaign;
+  }
+
+  /**
+   * The campaign's results for the last 7, 28 or 90 days. Counts come from the
+   * scan Worker's hourly buckets; confirmed outcomes from the partner reports.
+   * Bots and staging simulations are reported apart, never inside a count.
+   */
+  async results(campaignId: string, days: number, now = new Date()): Promise<CampaignResults> {
+    await this.liveCampaign(campaignId, false);
+    const window = (RESULT_WINDOWS as readonly number[]).includes(days) ? days : 28;
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (window - 1)));
+    const [moments, placements] = [await this.db.momentsByCampaign(campaignId), await this.db.placementsByCampaign(campaignId)];
+    let rows: TallyRow[] = [], available = false;
+    if (this.tally) { try { rows = await this.tally.read(campaignId, hourOf(start)); available = true; } catch { rows = []; } }
+    const outcomes = (await Promise.all(moments.map((m) => this.db.outcomesByMoment(m.id)))).flat().filter((o) => o.occurred_at >= start.toISOString());
+    const events = toScanEvents(rows);
+    const days_ = new Map<string, { arrivals: number; taps: number }>();
+    for (let i = 0; i < window; i++) days_.set(new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10), { arrivals: 0, taps: 0 });
+    const perCode = new Map<string, number>();
+    for (const r of rows) {
+      if (r.bot || r.preview) continue;
+      const d = days_.get(r.hour.slice(0, 10));
+      if (d) { if (r.event === "action") d.taps += r.n; else d.arrivals += r.n; }
+      if (r.event === "scan") perCode.set(r.code, (perCode.get(r.code) ?? 0) + r.n);
+    }
+    const momentCodes = new Set(moments.flatMap((m) => [m.video_code, m.description_code]));
+    return {
+      available, days: window,
+      total: summarize(events, outcomes),
+      moments: moments.sort((a, b) => a.draft.startSec - b.draft.startSec).map((m) => ({
+        id: m.id, label: m.draft.label, published: m.published_version > 0,
+        summary: summarize(events.filter((e) => e.momentId === m.id), outcomes.filter((o) => o.moment_id === m.id)),
+      })),
+      placements: placements.filter((p) => !momentCodes.has(p.code)).map((p) => ({ id: p.id, name: p.name, media: p.media, code: p.code, arrivals: perCode.get(p.code) ?? 0 })),
+      daily: [...days_].map(([day, v]) => ({ day, ...v })),
+    };
   }
 
   /** What the operator screen shows. Never includes the write key. */
