@@ -22,6 +22,7 @@ function CampaignPage() {
       <section className="mt-6">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="text-[17px] font-semibold">Moments</h2>
+          <Link to="/app/live/$id" params={{ id: campaign.id }} className="text-[14px] font-medium text-signal underline-offset-4 hover:underline">Live operator</Link>
           {reviewer && <Link to="/app/review" className="text-[13px] text-mute underline-offset-4 hover:text-white hover:underline">Index review</Link>}
         </div>
         <p className="mt-1 text-[14px] text-mute">A moment is one point in a video and the useful next step it leads to. Each gets an on-video code and a description link.</p>

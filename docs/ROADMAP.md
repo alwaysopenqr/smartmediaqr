@@ -13,7 +13,7 @@ contacting creators or merchants, anything in StorefrontQR.
 | Piece | Host | State |
 |---|---|---|
 | Scan Worker (`src/scan-worker`) | staging `smartmediaqr-scan-staging` | Live. Legacy page/URL codes and moment codes. |
-| App Worker (`src/app`) | none | Built and tested locally. Not deployed: no Supabase project yet. |
+| App Worker (`src/app`) | https://smartmediaqr-app-staging.calm-snow-089c.workers.dev | Deployed 2026-12-10 from `claude/operator-screen` (version 82bc12c7) against Supabase project `smartmediaqr-staging` with the five migrations applied. Signed-in browser run passed with two test accounts; the emailed sign-in link itself is untested. |
 | Database schema (`supabase/migrations`) | none | Applied only to a local Postgres. |
 | Phone acceptance (20 real scans) | — | Not done. |
 
@@ -57,7 +57,7 @@ contacting creators or merchants, anything in StorefrontQR.
 ## C. Live and owned players
 
 - [x] Live channel engine on the scan Worker: show / change / hide / extend, each refused unless based on the current sequence number; a card hides itself when its time runs out (120 s by default, 15 min at most).
-- [ ] Operator screen in the dashboard (needs the hosted database; today commands are sent by `scripts/live-demo.ts` and a test script).
+- [x] Operator screen in the dashboard (`/app/live/$id`): open channel, show, change, keep up, hide; write key server-side only. Hosted run 2026-12-10: overlay followed show and hide, the overlay link could not command.
 - [x] Read-only transparent overlay URL (`/live/o/{read key}`) for OBS or a partner feed: it only reads, hides the card after 5 s without a connection, and shows nothing for an unknown key. Proven in a headless browser on staging; not yet in OBS itself.
 - [x] Owned-player demo (`/live/player/{id}`, staging only): a stage with its own clock and no footage shows each moment's card from the playback time. Scrubbing either way, the gap between moments, an out-of-date timeline, a missing timeline and malformed data all tested; publish refuses operator mistakes.
 - [ ] The same timeline in a real video player with footage, and on a kiosk or sign.
@@ -65,8 +65,8 @@ contacting creators or merchants, anything in StorefrontQR.
 
 ## D. Accounts, measurement, commercial (test mode)
 
-- [ ] Deploy the app Worker to staging (blocked: Supabase access token).
-- [ ] Tenant isolation proven on hosted data; draft/public isolation; cache isolation.
+- [x] Deploy the app Worker to staging (`bun run deploy:app:staging`; client files are packed inside the Worker by `scripts/deploy/pack-app.ts` because the build environment cannot use the separate asset upload).
+- [ ] Tenant isolation proven on hosted data; draft/public isolation; cache isolation. (Hosted 2026-12-10: a second account got Not Found on the first account's campaign, moment and operator screen, and the public key read no rows. Draft/public and cache isolation not yet run on hosted data.)
 - [x] Counting rules (`src/lib/metrics.ts`): code arrivals, description clicks, results shown, city corrections, taps and confirmed outcomes kept apart; bots, previews and repeats dropped; an order counts once and a refund reverses it once; small per-city counts hidden.
 - [x] Partner outcome reports (`POST /api/v1/outcomes`, permission `outcomes:write`): sandbox only, one row per partner id and status (migration `20261211110000_outcomes.sql`, local only).
 - [ ] Results screen in the dashboard, reading the scan log (needs a Cloudflare read credential for the app Worker and the hosted database).

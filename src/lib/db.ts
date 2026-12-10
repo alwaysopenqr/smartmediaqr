@@ -15,7 +15,13 @@ export class CodeTakenError extends Error {}
 export class ConflictError extends Error {}
 
 /** Everything the app needs from the database. Supabase in the Worker, memory in tests and local dev. */
+/** One per campaign. `write_key` never leaves the server. */
+export interface LiveChannel { id: string; account_id: string; campaign_id: string; read_key: string; write_key: string; created_by: string | null; created_at: string }
+
 export interface Db {
+  liveChannelByCampaign(campaignId: string): Promise<LiveChannel | null>;
+  /** Returns the existing channel when the campaign already has one. */
+  createLiveChannel(c: Pick<LiveChannel, "id" | "account_id" | "campaign_id" | "read_key" | "write_key" | "created_by">): Promise<LiveChannel>;
   memberships(userId: string): Promise<{ account: Account; role: Role }[]>;
   createAccountWithOwner(name: string, userId: string): Promise<Account>;
   setAccountDefault(accountId: string, d: Destination | null): Promise<void>;
@@ -150,6 +156,16 @@ export class MemoryDb implements Db {
   async updateIndexResult(id: string, result: IndexEntry["result"], by: string) {
     const r = this.indexRows.find((e) => e.id === id)!;
     r.result = structuredClone(result); r.reviewed_by = by; r.reviewed_at = this.now();
+  }
+
+  liveRows: LiveChannel[] = [];
+  async liveChannelByCampaign(campaignId: string) { const r = this.liveRows.find((c) => c.campaign_id === campaignId); return r ? { ...r } : null; }
+  async createLiveChannel(c: Pick<LiveChannel, "id" | "account_id" | "campaign_id" | "read_key" | "write_key" | "created_by">) {
+    const have = this.liveRows.find((x) => x.campaign_id === c.campaign_id);
+    if (have) return { ...have };
+    const row = { ...c, created_at: this.now() };
+    this.liveRows.push(row);
+    return { ...row };
   }
 
   tokenRows: ApiToken[] = [];

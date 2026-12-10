@@ -4,11 +4,14 @@ import { getCookies, getRequest, setCookie } from "@tanstack/react-start/server"
 import { env as workerEnv } from "cloudflare:workers";
 import { MemoryDb, type Db } from "../../lib/db";
 import { SupabaseDb } from "../../lib/db-supabase";
+import { httpLiveGateway } from "../../lib/live-gateway";
 import { Service, type Session } from "../../lib/service";
 
 export interface AppEnv {
   CODES: KVNamespace;
   SCAN_BASE_URL: string;
+  /** The scan Worker, for live channel commands. Absent where it is not bound; plain fetch is used then. */
+  SCAN?: { fetch(req: Request): Promise<Response> };
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
@@ -54,7 +57,8 @@ export async function service(): Promise<Service> {
     (db as MemoryDb).reviewers.add(session.userId); // local dev only: the one local user reviews the index too
   }
   else db = new SupabaseDb(createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } }));
-  return new Service(db, { put: (k, v) => env.CODES.put(k, v), delete: (k) => env.CODES.delete(k) }, session);
+  const live = httpLiveGateway((req) => (env.SCAN ? env.SCAN.fetch(req) : fetch(req)), env.SCAN_BASE_URL);
+  return new Service(db, { put: (k, v) => env.CODES.put(k, v), delete: (k) => env.CODES.delete(k) }, session, live);
 }
 
 export const origin = () => new URL(getRequest().url).origin;
