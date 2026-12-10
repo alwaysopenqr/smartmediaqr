@@ -111,7 +111,7 @@ export function renderMoment(v: MomentView, ctx: RenderContext): string {
     const removed = v.removed.map((x) => `<p class="note">${esc(x.name)} ${x.removedNote ? esc(x.removedNote) : `no longer lists ${esc(m.subject.canonical.toLowerCase())}`}${x.itemRemovedOn ? ` (checked ${esc(dayLabel(x.itemRemovedOn))})` : ""}, so it is not shown as a match.</p>`).join("");
     main = `${hero(r.result)}
 <div class="pad"><h1>${esc(r.result.name)}</h1>${r.result.branch ? `<p class="dim">${esc(r.result.branch)}</p>` : ""}
-${s.text ? `<p class="st ${s.tone}">${esc(s.text)}${r.result.pickup && r.open.state === "open" ? " · Pickup available" : ""}</p>` : `<p class="st plain"></p>`}
+${s.text ? `<p class="st ${s.tone}">${esc(s.text)}${r.result.pickup && r.open.state === "open" ? " · Pickup available" : ""}</p>` : ""}
 <div class="item"><span class="tag${r.result.match === "exact" ? "" : " alt"}">${r.result.match === "exact" ? "Exact match" : esc(r.result.matchLabel ?? "Close match")}</span><b>${esc(r.result.item.name)}</b>${r.result.item.detail ? `<p>${esc(r.result.item.detail)}</p>` : ""}${r.result.item.price ? `<p class="price">${esc(r.result.item.price)}</p>` : ""}</div>
 <p class="fine">${r.stale ? "Last checked" : "Checked"} ${esc(dayLabel(r.result.verifiedOn))} · ${esc(r.result.source)}</p>
 ${v.more.length ? `<p><a class="more" href="#more">${m.local ? "More nearby matches" : "More options"} (${v.more.length})</a></p>` : ""}
@@ -147,11 +147,11 @@ export function renderDemoAction(what: string, name: string, back: string): stri
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Demo step</title><style>${CSS}</style></head><body><main><div class="pad top"><h1>Demo step</h1><p>On a real page this would open <b>${esc(what)}</b> for ${esc(name)}. This business is an invented sample, so there is nowhere to send you.</p><p><a class="more" href="${esc(back)}">Back to the result</a></p></div></main></body></html>`;
 }
 
-const CSS = `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:#faf6ef;color:#1d1a16;font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:104px}
-header{padding:14px 20px 10px;max-width:560px;margin:0 auto}main{max-width:560px;margin:0 auto}
-.where{margin:0;font-size:15px;font-weight:600}.where a,.more{color:#8a3d12;text-underline-offset:3px}.ctx{margin:2px 0 0;font-size:13px;color:#5d564c}
+const CSS = `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-padding-bottom:120px}body{margin:0;background:#faf6ef;color:#1d1a16;font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:104px}
+header{padding:4px 20px 10px;max-width:560px;margin:0 auto}main{max-width:560px;margin:0 auto}
+.where{margin:0;font-size:15px;font-weight:600}.where a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;margin:0 -6px}.where a,.more{color:#8a3d12;text-underline-offset:3px}.ctx{margin:2px 0 0;font-size:13px;color:#5d564c}.ctx:first-child{margin-top:10px}
 .hero{margin:0 12px;border-radius:20px;overflow:hidden;position:relative;aspect-ratio:16/9;max-height:30vh;width:calc(100% - 24px)}.hero svg{position:absolute;inset:0;width:100%;height:100%}
-.hero figcaption{position:absolute;left:10px;bottom:10px;background:rgba(20,16,12,.72);color:#fff;font-size:11px;padding:3px 8px;border-radius:999px}
+.hero figcaption{position:absolute;left:10px;bottom:10px;background:rgba(20,16,12,.72);color:#fff;font-size:12px;padding:3px 8px;border-radius:999px}
 .pad{padding:0 20px}.top{padding-top:8px}h1{font:600 30px/1.12 ui-serif,Georgia,"Times New Roman",serif;margin:18px 0 4px;letter-spacing:-.01em;overflow-wrap:anywhere}
 h2{font:600 19px/1.2 ui-serif,Georgia,serif;margin:0 0 10px}p{margin:8px 0}.dim{color:#5d564c}.fine{font-size:12.5px;color:#5d564c}
 .st{font-weight:600;margin:8px 0 14px}.st.good{color:#17603a}.st.wait{color:#8a3d12}.st.plain{color:#5d564c}
