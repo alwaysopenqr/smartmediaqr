@@ -48,7 +48,8 @@ export function useAction<T>() {
 }
 
 export function ErrorLine({ error }: { error: string | null }) {
-  return error ? <p role="alert" className="mt-2 text-[14px] text-red-300">{error}</p> : null;
+  // Signed out mid-task: the way back in is right there, not on another page.
+  return error ? <p role="alert" className="mt-2 text-[14px] text-red-300">{error}{error === "You are signed out." && <> <a href="/" className="underline">Sign in</a></>}</p> : null;
 }
 
 export function describeDestination(d: Destination | null): string {

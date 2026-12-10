@@ -16,6 +16,7 @@ export const getCampaign = createServerFn({ method: "GET" }).validator(raw).hand
 export const getPlacement = createServerFn({ method: "GET" }).validator(raw).handler(({ data }) => impl.getPlacement(data));
 export const createCampaign = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createCampaign(data));
 export const createPlacementsBatch = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createPlacementsBatch(data));
+export const quickStart = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.quickStart(data));
 export const createPlacement = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createPlacement(data));
 export const saveDestination = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.saveDestination(data));
 export const createMoment = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createMoment(data));
