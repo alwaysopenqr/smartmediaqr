@@ -1,15 +1,15 @@
 import { buildMatrix, type MediaProfile } from "./matrix";
-import { BROADCAST_COLORS, PRINT_COLORS, toPdf, toPixels, toPng, toSvg, type Colors } from "./render";
+import { BROADCAST_COLORS, PRINT_COLORS, toEps, toPdf, toPixels, toPng, toSvg, type Colors } from "./render";
 import { decodePixels, decodePng, decodeSvg, mustEqual } from "./verify";
 
 export interface ExportedFile { name: string; type: string; body: string | Uint8Array }
-export type ExportKind = "svg" | "png" | "pdf" | "png-transparent" | "png-broadcast" | "svg-broadcast";
+export type ExportKind = "svg" | "png" | "pdf" | "eps" | "png-transparent" | "png-broadcast" | "svg-broadcast";
 
 export const EXPORT_KINDS: Record<MediaProfile, ExportKind[]> = {
   tv: ["png-transparent", "png-broadcast", "svg-broadcast"],
-  print: ["svg", "pdf", "png"],
-  ooh: ["svg", "pdf", "png"],
-  other: ["svg", "pdf", "png"],
+  print: ["svg", "pdf", "eps", "png"],
+  ooh: ["svg", "pdf", "eps", "png"],
+  other: ["svg", "pdf", "eps", "png"],
 };
 
 const TV_TRANSPARENT: Colors = { fg: "#101010", bg: null };
@@ -34,6 +34,11 @@ export async function exportOne(url: string, profile: MediaProfile, kind: Export
       mustEqual("png", await decodePng(body), url);
       const suffix = kind === "png" ? "" : kind === "png-transparent" ? "-transparent" : "-broadcast-safe";
       return { name: `${slug}${suffix}.png`, type: "image/png", body };
+    }
+    case "eps": {
+      // Like the PDF, an EPS cannot be rasterised in a Worker: checked here on the same matrix as pixels, and in CI from the real file with Ghostscript.
+      mustEqual("eps", decodePixels(toPixels(m, { minWidth: 400 })), url);
+      return { name: `${slug}-cmyk.eps`, type: "application/postscript", body: toEps(m) };
     }
     case "pdf": {
       mustEqual("pdf", decodePixels(toPixels(m, { minWidth: 400 })), url);

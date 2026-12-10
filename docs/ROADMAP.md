@@ -83,7 +83,7 @@ contacting creators or merchants, anything in StorefrontQR.
 - [ ] Device tests to tune those rules: printed codes at three sizes scanned at the promised distances, and a code filmed on a TV.
 - [x] CSV bulk placement create (`src/lib/bulk.ts`, campaign screen): up to 200 rows, read in the browser, sent 8 at a time, all-or-nothing validation, a retry skips rows already created.
 - [x] Spec sheet PDF per placement (`src/qr/spec-sheet.ts`, `/api/qr/$placementId/spec`): the vector code, its facts, the placement details and size guidance for the medium; CI decodes the code from the real PDF.
-- [ ] EPS export.
+- [x] EPS export for print, billboard and other placements (`toEps` in `src/qr/render.ts`): vector, black only; CI decodes the real file with Ghostscript.
 
 ## Known limits today
 

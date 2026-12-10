@@ -69,7 +69,7 @@ export async function specSheet(input: SpecInput): Promise<ExportedFile> {
   text("THE CODE", cx, 8, bold, GREY); y -= 14;
   for (const l of [`${m.size} x ${m.size} squares, error correction ${m.ec}`, `White margin: ${QUIET_ZONE} squares on every side (shown inside the frame)`, "Shown here at 3 in (7.6 cm); scale it from the vector file", "Black on white. Do not stretch, recolour, invert or crop"]) para(l, cx, cw, 10);
   y -= 6; text("FILES", cx, 8, bold, GREY); y -= 14;
-  para(EXPORT_KINDS[input.media].map((k) => k.replace("png-", "PNG ").replace("svg-", "SVG ").replace(/^(svg|pdf|png)$/, (x) => x.toUpperCase())).join(", ") + ". Download them from the placement's page; each is decoded before download.", cx, cw, 10);
+  para(EXPORT_KINDS[input.media].map((k) => k.replace("png-", "PNG ").replace("svg-", "SVG ").replace(/^(svg|pdf|eps|png)$/, (x) => x.toUpperCase())).join(", ") + ". Download them from the placement's page; each is decoded before download.", cx, cw, 10);
   y = Math.min(y, top - side) - 8;
 
   if (input.details.length) { heading("Placement"); for (const d of input.details) { const label = `${d.label}: `; text(label, M, 10, regular, GREY); const lx = M + regular.widthOfTextAtSize(latin(label), 10); para(d.value, lx, W - M - lx, 10); } }
