@@ -113,6 +113,34 @@ describe("campaign results", () => {
     expect((await w.james.results(w.c.id, 90, NOW)).total.total.qrPathArrivals).toBe(5);
     expect((await w.james.results(w.c.id, 12345, NOW)).days).toBe(28);
   });
+  it("groups placements by station and daypart only when there are two named values to compare", async () => {
+    const w = await world();
+    const a = await w.james.createPlacement(w.c.id, { name: "KTLA early", media: "tv", details: { station: "KTLA", daypart: "Early news" } });
+    const b = await w.james.createPlacement(w.c.id, { name: "KABC early", media: "tv", details: { station: "KABC", daypart: "Early news" } });
+    const c2 = await w.james.createPlacement(w.c.id, { name: "KTLA late", media: "tv", details: { station: "KTLA", daypart: "Late news" } });
+    for (const [p, n] of [[a, 5], [b, 2], [c2, 1]] as const) for (let i = 0; i < n; i++) w.t.add("2026-12-10T17", point({ code: p.code, placementId: p.id }));
+    const r = await w.james.results(w.c.id, 7, NOW);
+    const station = r.groups.find((g) => g.key === "station")!;
+    expect(station.rows).toEqual([{ value: "KTLA", placements: 2, arrivals: 6 }, { value: "KABC", placements: 1, arrivals: 2 }, { value: "Not set", placements: 1, arrivals: 0 }]);
+    expect(r.groups.find((g) => g.key === "daypart")!.rows[0]).toEqual({ value: "Early news", placements: 2, arrivals: 7 });
+    expect(r.groups.find((g) => g.key === "market")).toBeUndefined();
+  });
+  it("a placement with no destination still opens a page and is counted for its campaign", async () => {
+    const tally = new Map<string, MemoryTally>(), s = scanEnv(tally);
+    const db = new MemoryDb();
+    const james = new Service(db, { put: async (k, v) => void s.kv.set(k, v), delete: async (k) => void s.kv.delete(k) }, { userId: "james", email: "james@example.com" });
+    await james.account();
+    const c = await james.createCampaign("Spring"), p = await james.createPlacement(c.id, { name: "I-405 north", media: "ooh", details: {} });
+    expect(JSON.parse(s.kv.get(`p:${p.code}`)!)).toMatchObject({ kind: "none", placementId: p.id, campaignId: c.id });
+    const res = await s.hit(`/${p.code}`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("Thanks for scanning");
+    expect(tally.get(c.id)!.read("2000-01-01T00")).toMatchObject([{ code: p.code, placementId: p.id, n: 1, bot: false }]);
+    // with an account default set, the same code follows it and is still counted as this placement
+    s.kv.set("default", JSON.stringify({ kind: "url", url: "https://example.com/default" }));
+    expect((await s.hit(`/${p.code}`)).headers.get("location")).toBe("https://example.com/default");
+    expect(tally.get(c.id)!.read("2000-01-01T00")[0]!.n).toBe(2);
+  });
   it("says the counts are unavailable instead of showing zeros", async () => {
     const w = await world(); w.setDown(true);
     const r = await w.james.results(w.c.id, 7, NOW);

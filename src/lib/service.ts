@@ -15,7 +15,7 @@ import {
   type IndexEntry, type MomentRow,
 } from "./moment-domain";
 import {
-  cleanDetails, generateCode, InputError, parseDestination, resolveDestination,
+  cleanDetails, generateCode, InputError, MEDIA_FIELDS, parseDestination, resolveDestination,
   type Account, type Campaign, type Destination, type Placement, type Role, type StoredDestination,
 } from "./domain";
 
@@ -35,6 +35,8 @@ export type OperatorLive = ReturnType<typeof operatorState>;
 /** Reads a campaign's hourly counts from the scan Worker. */
 export interface ResultsGateway { read(campaignId: string, sinceHour: string): Promise<TallyRow[]> }
 export const RESULT_WINDOWS = [7, 28, 90] as const;
+/** The placement details worth comparing, per media type. */
+const GROUP_BY: Record<string, string[]> = { tv: ["station", "daypart", "market"], print: ["publication", "issue"], ooh: ["operator", "location"], other: ["channel"] };
 export interface CampaignResults {
   /** False when the counts could not be read; the screen says so instead of showing zeros. */
   available: boolean;
@@ -44,6 +46,8 @@ export interface CampaignResults {
   moments: { id: string; label: string; published: boolean; summary: Summary }[];
   /** Ordinary placements (TV, print, billboard codes): requests per code. */
   placements: { id: string; name: string; media: string; code: string; arrivals: number }[];
+  /** Placement requests grouped by what the buyer compares: station and daypart, publication and issue, operator and location. */
+  groups: { media: string; key: string; label: string; rows: { value: string; placements: number; arrivals: number }[] }[];
   /** Per UTC day, oldest first, every day in the window present. */
   daily: { day: string; arrivals: number; taps: number }[];
 }
@@ -326,14 +330,33 @@ export class Service {
       if (r.event === "scan") perCode.set(r.code, (perCode.get(r.code) ?? 0) + r.n);
     }
     const momentCodes = new Set(moments.flatMap((m) => [m.video_code, m.description_code]));
+    const ordinary = placements.filter((p) => !momentCodes.has(p.code));
+    const groups: CampaignResults["groups"] = [];
+    for (const [media, keys] of Object.entries(GROUP_BY)) {
+      for (const key of keys) {
+        const by = new Map<string, { placements: number; arrivals: number }>();
+        for (const p of ordinary) {
+          if (p.media !== media) continue;
+          const value = p.details[key]?.trim() || "Not set";
+          const g = by.get(value) ?? { placements: 0, arrivals: 0 };
+          g.placements++; g.arrivals += perCode.get(p.code) ?? 0; by.set(value, g);
+        }
+        // A grouping is worth showing only when it compares at least two named things.
+        if ([...by.keys()].filter((v) => v !== "Not set").length >= 2) {
+          const label = MEDIA_FIELDS[media as MediaProfile].find((f) => f.key === key)?.label ?? key;
+          groups.push({ media, key, label, rows: [...by].map(([value, g]) => ({ value, ...g })).sort((a, b) => b.arrivals - a.arrivals || a.value.localeCompare(b.value)) });
+        }
+      }
+    }
     return {
+      groups,
       available, days: window,
       total: summarize(events, outcomes),
       moments: moments.sort((a, b) => a.draft.startSec - b.draft.startSec).map((m) => ({
         id: m.id, label: m.draft.label, published: m.published_version > 0,
         summary: summarize(events.filter((e) => e.momentId === m.id), outcomes.filter((o) => o.moment_id === m.id)),
       })),
-      placements: placements.filter((p) => !momentCodes.has(p.code)).map((p) => ({ id: p.id, name: p.name, media: p.media, code: p.code, arrivals: perCode.get(p.code) ?? 0 })),
+      placements: ordinary.map((p) => ({ id: p.id, name: p.name, media: p.media, code: p.code, arrivals: perCode.get(p.code) ?? 0 })),
       daily: [...days_].map(([day, v]) => ({ day, ...v })),
     };
   }
@@ -450,8 +473,9 @@ export class Service {
       const stored: StoredDestination = { ...destination, placementId: p.id, campaignId: c.id, version };
       await this.codes.put(`p:${p.code}`, JSON.stringify(stored));
     } else {
-      // Nothing set anywhere: the scan Worker shows its default page. Never a 404.
-      await this.codes.delete(`p:${p.code}`);
+      // Nothing set anywhere: the scan Worker shows its default page (never a 404) and still counts the scan for this campaign.
+      const stored: StoredDestination = { kind: "none", placementId: p.id, campaignId: c.id, version };
+      await this.codes.put(`p:${p.code}`, JSON.stringify(stored));
     }
     await this.db.recordPublication(p.id, version, source, destination, this.session.userId);
     p.published_version = version;
