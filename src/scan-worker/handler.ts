@@ -23,6 +23,8 @@ export interface Env {
   LIVE?: LiveEnv["LIVE"];
   /** "on" stores built moment pages at the edge, keyed by market, data and minute. Off unless measured to help. */
   EDGE_CACHE?: string;
+  /** "on" lets a moment's labelled sponsored section show. Off by default: no paid placement appears anywhere. */
+  SPONSORED?: string;
 }
 
 /** What publish stores under `p:{code}` (and under `default`). */
@@ -130,7 +132,7 @@ async function momentResponse(req: Request, env: Env, ctx: ExecutionContext, cod
   const moment = await loadMoment(env, entry.momentId);
   if (!moment) return null;
   const who = visitor(req, env);
-  const view = buildView(moment, { chosenCity: who.chosen, geo: who.geo, at: who.at });
+  const view = buildView(moment, { chosenCity: who.chosen, geo: who.geo, at: who.at, sponsored: env.SPONSORED === "on" });
   const headers = new Headers(HTML_HEADERS);
   // Remember only a city the visitor picked themselves. First-party, functional, 30 days.
   if (who.picked && view.market?.id === who.picked) headers.append("set-cookie", `smqr_city=${who.picked}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`);
@@ -161,15 +163,17 @@ async function momentAction(req: Request, env: Env, ctx: ExecutionContext, code:
   } catch { /* fall through to the result page */ }
   if (entry?.kind !== "moment" || !moment || moment.status !== "active") return home();
   const key = ACTION_KEYS.find((k) => k === url.searchParams.get("t"));
-  const all: Result[] = [...Object.values(moment.markets).flat(), ...(moment.results ?? [])];
+  const paid: Result[] = env.SPONSORED === "on" && moment.sponsored ? [...Object.values(moment.sponsored.markets ?? {}).flat(), ...(moment.sponsored.results ?? [])] : [];
+  const all: Result[] = [...Object.values(moment.markets).flat(), ...(moment.results ?? []), ...paid];
   const result = all.find((r) => r.id === url.searchParams.get("r") && !r.itemRemovedOn);
   const target = key && result ? result.actions[key] : undefined;
   if (!key || !result || !target) return home();
   const who = visitor(req, env);
-  const market = Object.entries(moment.markets).find(([, rs]) => rs.includes(result))?.[0] ?? "";
+  const isPaid = paid.includes(result);
+  const market = Object.entries(isPaid ? moment.sponsored?.markets ?? {} : moment.markets).find(([, rs]) => rs.includes(result))?.[0] ?? "";
   const e = entry;
   ctx.waitUntil(Promise.resolve().then(() => logScan(req, env, code, e, "placement", {
-    event: "action", momentId: moment!.id, entry: e.entry, market, marketHow: who.chosen ? "chosen" : "estimated", view: "results", resultId: result.id, action: key,
+    event: "action", momentId: moment!.id, entry: e.entry, market, marketHow: who.chosen ? "chosen" : "estimated", view: isPaid ? "sponsored" : "results", resultId: result.id, action: key,
   })).catch(() => {}));
   if (target.startsWith("demo:")) return new Response(renderDemoAction(target.slice(5), result.name, back), { status: 200, headers: HTML_HEADERS });
   const safe = key === "call" && /^tel:\+?[0-9-]{7,20}$/.test(target) ? target : safeUrl(target);

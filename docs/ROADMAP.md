@@ -72,7 +72,8 @@ contacting creators or merchants, anything in StorefrontQR.
 - [ ] Results screen in the dashboard, reading the scan log (needs a Cloudflare read credential for the app Worker and the hosted database).
 - [ ] Retention and deletion rules: proposal written (`docs/RETENTION.md`); needs James's decision.
 - [x] Plans listed as inactive test-mode offers and a simulated ledger from sandbox outcomes (no charge, no payout, nothing gated).
-- [ ] Sponsored results labelled and kept apart from organic (not built; ranking has no paid input).
+- [x] Sponsored results labelled and kept apart from organic: their own section below every organic result, a label on the section and on each card, the creator's disclosure required, at most two, never the main result or button, taps logged as sponsored. Off unless the scan Worker has `SPONSORED=on` (staging only, for the invented demo at `/SPNtv1`). Ranking still has no paid input.
+- [ ] Selling or entering a sponsored placement (no dashboard path, no billing, no terms): needs James's approval before anything is built.
 - [ ] Pilot: one creator, one market, two dishes, verified partners; TV QR versus link-only chapters.
 
 ## Known limits today

@@ -81,6 +81,19 @@ ${s.text ? `<p class="st ${s.tone}">${esc(s.text)}</p>` : ""}</div>
 ${key ? `<a class="mini" href="${esc(actionHref(ctx, r.result, key))}" rel="nofollow">${esc(labelFor(r.result, key))}</a>` : ""}</li>`;
 }
 
+/** Paid placements: their own section, labelled on the section and on every card, below every organic result. */
+function sponsored(v: MomentView, ctx: RenderContext): string {
+  if (!v.sponsored.length) return "";
+  const cards = v.sponsored.map((r) => {
+    const s = statusLine(r), key = primaryAction(r, v.moment.action);
+    return `<li class="card"><div><span class="tag ad">Sponsored</span><b>${esc(r.result.name)}</b>${r.result.branch ? ` <span class="dim">${esc(r.result.branch)}</span>` : ""}
+<p>${esc(r.result.item.name)}${r.result.item.price ? ` · ${esc(r.result.item.price)}` : ""}</p>
+${s.text ? `<p class="st ${s.tone}">${esc(s.text)}</p>` : ""}</div>
+${key ? `<a class="mini" href="${esc(actionHref(ctx, r.result, key))}" rel="nofollow sponsored">${esc(labelFor(r.result, key))}</a>` : ""}</li>`;
+  }).join("");
+  return `<section class="block" id="sponsored" aria-label="Sponsored"><h2>Sponsored</h2><p class="fine">Paid placement. ${v.sponsored.length === 1 ? "It is" : "These are"} not part of the results above and did not change their order. ${esc(v.moment.sponsored?.disclosure ?? "")}</p><ul class="list">${cards}</ul></section>`;
+}
+
 function original(v: MomentView): string {
   const o = v.moment.originalReference;
   if (!o) return "";
@@ -137,7 +150,7 @@ ${wider.length ? `<h2>Try a wider area</h2><ul class="cities">${wider.map((x) =>
   const picker = v.kind === "inactive" ? "" : cityPicker(v, ctx, v.kind === "pick_city" ? "Choose your city" : "Change city");
   const pickerFirst = v.kind === "pick_city";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>${esc(m.label)}</title><style>${CSS}</style></head><body>
-<header>${where}${context}</header><main>${main}${pickerFirst ? picker : ""}${original(v)}${pickerFirst ? "" : picker}
+<header>${where}${context}</header><main>${main}${pickerFirst ? picker : ""}${sponsored(v, ctx)}${original(v)}${pickerFirst ? "" : picker}
 ${m.synthetic ? `<p class="fine pad">Demo data: the businesses, listings, prices and hours here are invented samples.</p>` : ""}</main>
 ${cta ? `<div class="bar">${cta}</div>` : ""}</body></html>`;
 }
@@ -156,7 +169,7 @@ header{padding:4px 20px 10px;max-width:560px;margin:0 auto}main{max-width:560px;
 h2{font:600 19px/1.2 ui-serif,Georgia,serif;margin:0 0 10px}p{margin:8px 0}.dim{color:#5d564c}.fine{font-size:12.5px;color:#5d564c}
 .st{font-weight:600;margin:8px 0 14px}.st.good{color:#17603a}.st.wait{color:#8a3d12}.st.plain{color:#5d564c}
 .item,.card{background:#fff;border:1px solid #e6ded0;border-radius:16px;padding:14px 16px}.item b{display:block;font-size:18px;margin-top:6px}.item p{margin:4px 0 0;color:#3b352d}.price{font-weight:600}
-.tag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#17603a;background:#e4f2e9;border-radius:999px;padding:2px 9px}.tag.alt{color:#7a4b00;background:#fdecc8}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#17603a;background:#e4f2e9;border-radius:999px;padding:2px 9px}.tag.alt{color:#7a4b00;background:#fdecc8}.tag.ad{color:#3b352d;background:#ece6da;margin-bottom:4px}.card .tag.ad+b{display:block}
 .note{background:#fff4e2;border:1px solid #efd9b4;border-radius:14px;padding:11px 14px;font-size:14.5px}.note.good{background:#e4f2e9;border-color:#c2dfcd}
 .block{padding:26px 20px 0;scroll-margin-top:8px}.list,.cities{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .card{display:flex;align-items:center;justify-content:space-between;gap:12px}.card.col{display:block}.card p{margin:2px 0 0;font-size:14.5px}.card .st{margin:2px 0 0;font-size:14px}

@@ -32,7 +32,7 @@ export function pageCacheKey(input: { code: string; view: MomentView; at: Date; 
     if (t > from && t < to) return null;
   }
   const q = new URLSearchParams({ near: view.near ?? "", carry: input.carry });
-  return `https://page-cache.invalid/m/${input.code}/${fingerprint(view.moment)}/${view.market?.id ?? "-"}/${view.marketHow}/${view.kind}/${bucket}?${q}`;
+  return `https://page-cache.invalid/m/${input.code}/${fingerprint(view.moment)}/${view.market?.id ?? "-"}/${view.marketHow}/${view.kind}/s${view.sponsored.length}/${bucket}?${q}`;
 }
 
 interface EdgeCache { match(key: string): Promise<Response | undefined>; put(key: string, res: Response): Promise<void> }

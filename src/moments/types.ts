@@ -78,7 +78,20 @@ export interface Moment {
   markets: Record<string, Result[]>;
   /** For moments that are not local. */
   results?: Result[];
+  /**
+   * Paid placements. Never ranked, never the main result, shown only in their
+   * own labelled section and only where the scan Worker has SPONSORED on.
+   * Nothing in the creator app writes this yet.
+   */
+  sponsored?: Sponsored;
   synthetic?: boolean;
+}
+
+export interface Sponsored {
+  /** The creator's own disclosure, shown with the section. Required. */
+  disclosure: string;
+  markets?: Record<string, Result[]>;
+  results?: Result[];
 }
 
 /** What publish stores in KV under `m:{id}`: the published snapshot only. Drafts never reach KV. */
@@ -96,4 +109,4 @@ export interface MomentEntry {
   version?: number;
 }
 
-export const LIMITS = { label: 80, name: 80, text: 240, results: 12, markets: 60, momentBytes: 200_000 };
+export const LIMITS = { label: 80, name: 80, text: 240, results: 12, sponsored: 2, markets: 60, momentBytes: 200_000 };

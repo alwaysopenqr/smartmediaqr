@@ -58,6 +58,16 @@ export function validateMoment(m: Moment): string[] {
     rs.forEach((r) => result(r, `${id}/${r.id}`));
   }
   (m.results ?? []).forEach((r) => result(r, `results/${r.id}`));
+  if (m.sponsored) {
+    text(m.sponsored.disclosure, LIMITS.text, "sponsored: the creator's disclosure");
+    for (const [id, rs] of Object.entries(m.sponsored.markets ?? {})) {
+      if (!marketById(id)) errors.push(`sponsored market ${id} is not supported`);
+      if (rs.length > LIMITS.sponsored) errors.push(`sponsored market ${id}: at most ${LIMITS.sponsored}`);
+      rs.forEach((r) => result(r, `sponsored/${id}/${r.id}`));
+    }
+    if ((m.sponsored.results ?? []).length > LIMITS.sponsored) errors.push(`sponsored: at most ${LIMITS.sponsored}`);
+    (m.sponsored.results ?? []).forEach((r) => result(r, `sponsored/${r.id}`));
+  }
   if (JSON.stringify(m).length > LIMITS.momentBytes) errors.push("the moment is too large");
   return errors;
 }
