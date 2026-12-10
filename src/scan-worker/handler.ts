@@ -3,6 +3,11 @@
  * page or a 302. The scan is logged after the response (waitUntil) and never
  * blocks it. No path returns a 404 or a dead page.
  */
+import { renderDemoAction, renderMoment } from "../moments/render";
+import type { EdgeGeo } from "../moments/markets";
+import type { MomentEntry, PublishedMoment, Result } from "../moments/types";
+import { buildView } from "../moments/view";
+
 export interface Env {
   /** code -> current destination. Written by publish, read here. */
   CODES: KVNamespace;
@@ -10,14 +15,19 @@ export interface Env {
   SCANS?: AnalyticsEngineDataset;
   /** Where "/" and the last-resort page's link go. */
   SITE_URL?: string;
+  /** "on" only on staging: lets ?at= and ?geo= simulate a time and an edge location for demos and previews. */
+  SIMULATE?: string;
 }
 
 /** What publish stores under `p:{code}` (and under `default`). */
 export type StoredDestination =
   | { kind: "page"; html: string; placementId?: string; campaignId?: string; version?: number }
-  | { kind: "url"; url: string; placementId?: string; campaignId?: string; version?: number };
+  | { kind: "url"; url: string; placementId?: string; campaignId?: string; version?: number }
+  | MomentEntry;
 
 const CODE = /^\/([A-Za-z0-9]{4,12})\/?$/;
+const ACTION = /^\/a\/([A-Za-z0-9]{4,12})\/?$/;
+const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 /** KV edge cache, seconds. A publish is live everywhere within this. */
 export const KV_CACHE_TTL = 30;
 
@@ -43,7 +53,7 @@ function lastResortPage(site: string | undefined): string {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Thanks for scanning</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:17px/1.5 system-ui,sans-serif;background:#0f1115;color:#f4f4f5;text-align:center}main{padding:32px;max-width:420px}h1{font-size:28px;margin:0 0 8px}a{display:inline-block;margin-top:20px;padding:14px 22px;border-radius:12px;background:#f4f4f5;color:#0f1115;text-decoration:none;font-weight:600}</style><main><h1>Thanks for scanning</h1><p>This offer is being updated. Check back shortly for what's next.</p>${link}</main></html>`;
 }
 
-function respond(dest: StoredDestination | null, env: Env, head: boolean): Response {
+function respond(dest: Exclude<StoredDestination, MomentEntry> | null, env: Env, head: boolean): Response {
   if (dest?.kind === "url") {
     const url = safeUrl(dest.url);
     if (url) return new Response(null, { status: 302, headers: { location: url, "cache-control": "no-store" } });
@@ -57,7 +67,9 @@ function respond(dest: StoredDestination | null, env: Env, head: boolean): Respo
   });
 }
 
-function logScan(req: Request, env: Env, code: string, dest: StoredDestination | null, source: string): void {
+interface MomentLog { event: "scan" | "action"; momentId: string; entry: string; market: string; marketHow: string; view: string; resultId: string; action?: string }
+
+function logScan(req: Request, env: Env, code: string, dest: StoredDestination | null, source: string, moment?: MomentLog): void {
   if (!env.SCANS) return;
   const { bot, device } = classify(req);
   const cf = (req as Request & { cf?: Record<string, unknown> }).cf ?? {};
@@ -65,11 +77,89 @@ function logScan(req: Request, env: Env, code: string, dest: StoredDestination |
   env.SCANS.writeDataPoint({
     indexes: [code],
     blobs: [
-      "scan", dest?.placementId ?? "", dest?.campaignId ?? "", dest?.kind ?? "none", source, device,
+      moment?.event ?? "scan", dest?.placementId ?? "", dest?.campaignId ?? "", dest?.kind ?? "none", source, device,
       String(cf.city ?? ""), String(cf.region ?? ""), String(cf.country ?? ""), String(cf.timezone ?? ""),
+      // Moment fields (blob11 on): which moment, which entry (on-video QR or description link), what was shown.
+      moment?.momentId ?? "", moment?.entry ?? "", moment?.market ?? "", moment?.marketHow ?? "", moment?.view ?? "", moment?.resultId ?? "", moment?.action ?? "",
     ],
     doubles: [bot ? 1 : 0, dest?.version ?? 0],
   });
+}
+
+const cookie = (req: Request, name: string) => new RegExp(`(?:^|;\\s*)${name}=([a-z-]{2,30})`).exec(req.headers.get("cookie") ?? "")?.[1] ?? null;
+
+/** The visitor's own city choice (link or remembered), the edge's coarse estimate, and the time. */
+function visitor(req: Request, env: Env): { chosen: string | null; picked: string | null; geo: EdgeGeo; at: Date; carry: string } {
+  const url = new URL(req.url);
+  const cf = (req as Request & { cf?: Record<string, unknown> }).cf ?? {};
+  let geo: EdgeGeo = { city: cf.city as string, regionCode: cf.regionCode as string, metroCode: cf.metroCode as string, country: cf.country as string };
+  let at = new Date();
+  const carry: string[] = [];
+  if (env.SIMULATE === "on") {
+    const simAt = url.searchParams.get("at"), simGeo = url.searchParams.get("geo");
+    if (simAt && !Number.isNaN(Date.parse(simAt))) { at = new Date(simAt); carry.push(`at=${encodeURIComponent(simAt)}`); }
+    if (simGeo) {
+      const [city, regionCode, metroCode] = simGeo.slice(0, 80).split("|");
+      geo = { city, regionCode, metroCode, country: "US" };
+      carry.push(`geo=${encodeURIComponent(simGeo.slice(0, 80))}`);
+    }
+  }
+  const picked = /^[a-z-]{2,30}$/.test(url.searchParams.get("city") ?? "") ? url.searchParams.get("city") : null;
+  return { chosen: picked ?? cookie(req, "smqr_city"), picked, geo, at, carry: carry.join("&") };
+}
+
+async function loadMoment(env: Env, id: string): Promise<PublishedMoment | null> {
+  if (!/^[A-Za-z0-9_-]{4,64}$/.test(id)) return null;
+  return env.CODES.get<PublishedMoment>(`m:${id}`, { type: "json", cacheTtl: KV_CACHE_TTL });
+}
+
+/**
+ * The moment page. Built per request from the published snapshot, the
+ * visitor's market and the clock, and sent no-store: a page built for Irvine
+ * is never stored anywhere it could be served to Seattle.
+ */
+async function momentResponse(req: Request, env: Env, code: string, entry: MomentEntry, head: boolean): Promise<{ res: Response; log: MomentLog } | null> {
+  const moment = await loadMoment(env, entry.momentId);
+  if (!moment) return null;
+  const who = visitor(req, env);
+  const view = buildView(moment, { chosenCity: who.chosen, geo: who.geo, at: who.at });
+  const headers = new Headers(HTML_HEADERS);
+  // Remember only a city the visitor picked themselves. First-party, functional, 30 days.
+  if (who.picked && view.market?.id === who.picked) headers.append("set-cookie", `smqr_city=${who.picked}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`);
+  const html = head ? null : renderMoment(view, { path: `/${code}`, carry: who.carry });
+  return {
+    res: new Response(html, { status: 200, headers }),
+    log: { event: "scan", momentId: moment.id, entry: entry.entry, market: view.market?.id ?? "", marketHow: view.marketHow, view: view.kind, resultId: view.best?.result.id ?? "" },
+  };
+}
+
+const ACTION_KEYS = ["menu", "directions", "order", "book", "call", "site"] as const;
+
+/** A tap on a result's action: logged, then sent only to a URL stored in the published moment. */
+async function momentAction(req: Request, env: Env, ctx: ExecutionContext, code: string): Promise<Response> {
+  const url = new URL(req.url);
+  const back = `/${code}${url.search ? `?${[...url.searchParams].filter(([k]) => k === "city" || k === "at" || k === "geo").map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}` : ""}`;
+  const home = () => new Response(null, { status: 302, headers: { location: back, "cache-control": "no-store" } });
+  let entry: StoredDestination | null = null, moment: PublishedMoment | null = null;
+  try {
+    entry = await env.CODES.get<StoredDestination>(`p:${code}`, { type: "json", cacheTtl: KV_CACHE_TTL });
+    if (entry?.kind === "moment") moment = await loadMoment(env, entry.momentId);
+  } catch { /* fall through to the result page */ }
+  if (entry?.kind !== "moment" || !moment || moment.status !== "active") return home();
+  const key = ACTION_KEYS.find((k) => k === url.searchParams.get("t"));
+  const all: Result[] = [...Object.values(moment.markets).flat(), ...(moment.results ?? [])];
+  const result = all.find((r) => r.id === url.searchParams.get("r") && !r.itemRemovedOn);
+  const target = key && result ? result.actions[key] : undefined;
+  if (!key || !result || !target) return home();
+  const who = visitor(req, env);
+  const market = Object.entries(moment.markets).find(([, rs]) => rs.includes(result))?.[0] ?? "";
+  const e = entry;
+  ctx.waitUntil(Promise.resolve().then(() => logScan(req, env, code, e, "placement", {
+    event: "action", momentId: moment!.id, entry: e.entry, market, marketHow: who.chosen ? "chosen" : "estimated", view: "results", resultId: result.id, action: key,
+  })).catch(() => {}));
+  if (target.startsWith("demo:")) return new Response(renderDemoAction(target.slice(5), result.name, back), { status: 200, headers: HTML_HEADERS });
+  const safe = key === "call" && /^tel:\+?[0-9-]{7,20}$/.test(target) ? target : safeUrl(target);
+  return safe ? new Response(null, { status: 302, headers: { location: safe, "cache-control": "no-store" } }) : home();
 }
 
 export default {
@@ -81,6 +171,9 @@ export default {
     if (path === "/favicon.ico" || path === "/robots.txt") {
       return new Response(path === "/robots.txt" ? "User-agent: *\nDisallow: /\n" : null, { status: path === "/robots.txt" ? 200 : 204, headers: { "cache-control": "public, max-age=86400" } });
     }
+
+    const actionCode = ACTION.exec(path)?.[1];
+    if (actionCode) return momentAction(req, env, ctx, actionCode);
 
     const code = CODE.exec(path)?.[1];
     let dest: StoredDestination | null = null;
@@ -96,7 +189,15 @@ export default {
     } catch {
       source = "last-resort"; // KV trouble still answers with a page
     }
-    const res = respond(dest, env, head);
+    if (code && dest?.kind === "moment") {
+      const shown = await momentResponse(req, env, code, dest, head);
+      if (shown) {
+        ctx.waitUntil(Promise.resolve().then(() => logScan(req, env, code, dest, source, shown.log)).catch(() => {}));
+        return shown.res;
+      }
+      dest = null; source = "last-resort"; // the moment's snapshot is missing: still a page, never a 404
+    }
+    const res = respond(dest as Exclude<StoredDestination, MomentEntry> | null, env, head);
     if (code) ctx.waitUntil(Promise.resolve().then(() => logScan(req, env, code, dest, source)).catch(() => {}));
     return res;
   },

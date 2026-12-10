@@ -9,5 +9,6 @@
     { "binding": "CODES", "id": "7cdadd5f21e6475e9222ecf693737dc0" }
   ],
   "analytics_engine_datasets": [{ "binding": "SCANS", "dataset": "smartmediaqr_scans_staging" }],
-  "vars": { "SITE_URL": "https://smartmediaqr.com/" }
+  // SIMULATE is on for staging only: ?at= and ?geo= simulate a time and an edge location for demos.
+  "vars": { "SITE_URL": "https://smartmediaqr.com/", "SIMULATE": "on" }
 }

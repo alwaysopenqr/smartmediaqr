@@ -1,0 +1,69 @@
+import { resolveMarket, type EdgeGeo, type Market, MARKETS } from "./markets";
+import { dealState, openStatus, type OpenStatus } from "./status";
+import type { DealState, Moment, Result } from "./types";
+
+export interface RankedResult { result: Result; open: OpenStatus; stale: boolean }
+
+/** Everything the page shows, decided before any HTML is written. Preview and live build the same view. */
+export interface MomentView {
+  moment: Moment;
+  kind: "results" | "no_match" | "pick_city" | "inactive";
+  market: Market | null;
+  marketHow: "chosen" | "estimated" | "unknown" | "not_local";
+  near?: string;
+  best: RankedResult | null;
+  more: RankedResult[];
+  /** Places that used to offer the item and no longer do. Said plainly, never shown as matches. */
+  removed: Result[];
+  deal: { state: DealState; text: string; endsAt?: string; startsAt?: string } | null;
+  /** Markets with at least one verified match, for the picker and the "wider area" step. */
+  marketsWithMatches: Market[];
+}
+
+const STALE_DAYS = 90;
+const availability = (r: RankedResult) => (r.open.state === "open" ? (r.result.pickup ? 0 : 1) : r.open.state === "unknown" ? 2 : 3);
+
+/**
+ * Order: exact match first, then fresh evidence, then useful right now, then
+ * distance. Nothing a merchant pays for is an input.
+ */
+export function rank(results: Result[], at: Date): RankedResult[] {
+  return results
+    .filter((r) => !r.itemRemovedOn)
+    .map((result) => ({
+      result,
+      open: openStatus(result.hours, result.timeZone, at),
+      stale: (at.getTime() - Date.parse(result.verifiedOn)) / 86_400_000 > STALE_DAYS,
+    }))
+    .sort((a, b) =>
+      Number(a.result.match !== "exact") - Number(b.result.match !== "exact") ||
+      Number(a.stale) - Number(b.stale) ||
+      availability(a) - availability(b) ||
+      (a.result.distanceKm ?? 1e9) - (b.result.distanceKm ?? 1e9) ||
+      a.result.id.localeCompare(b.result.id));
+}
+
+export function buildView(moment: Moment, input: { chosenCity?: string | null; geo: EdgeGeo; at: Date }): MomentView {
+  const deal = moment.deal ? { state: dealState(moment.deal, input.at), text: moment.deal.text, endsAt: moment.deal.endsAt, startsAt: moment.deal.startsAt } : null;
+  const marketsWithMatches = MARKETS.filter((m) => (moment.markets[m.id] ?? []).some((r) => !r.itemRemovedOn));
+  const base = { moment, deal, marketsWithMatches, best: null, more: [], removed: [] as Result[] };
+
+  if (moment.status !== "active") return { ...base, kind: "inactive", market: null, marketHow: "not_local" };
+
+  if (!moment.local) {
+    const ranked = rank(moment.results ?? [], input.at);
+    return { ...base, kind: ranked.length ? "results" : "no_match", market: null, marketHow: "not_local", best: ranked[0] ?? null, more: ranked.slice(1) };
+  }
+
+  const choice = resolveMarket(input.chosenCity, input.geo);
+  if (!choice.market) return { ...base, kind: "pick_city", market: null, marketHow: "unknown", near: choice.near };
+  const all = moment.markets[choice.market.id] ?? [];
+  const ranked = rank(all, input.at);
+  return {
+    ...base,
+    kind: ranked.length ? "results" : "no_match",
+    market: choice.market, marketHow: choice.how,
+    best: ranked[0] ?? null, more: ranked.slice(1),
+    removed: all.filter((r) => r.itemRemovedOn),
+  };
+}
