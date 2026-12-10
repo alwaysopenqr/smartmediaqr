@@ -1,3 +1,4 @@
+import { BillboardFaces } from "../../components/faces";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
@@ -257,6 +258,8 @@ function ResultsPage() {
               ))}
             </div>
           )}
+
+          {data.faces.length > 0 && <BillboardFaces faces={data.faces} />}
 
           {(data.hasTv || data.airings.count > 0) && <Airings id={id} view={data.airings} canEdit={data.role !== "viewer"} />}
 
