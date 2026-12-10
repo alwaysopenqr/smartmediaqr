@@ -96,7 +96,7 @@ function ShareReport({ id, share, canEdit }: { id: string; share: { token: strin
   }
   if (!share && !canEdit) return null;
   return (
-    <section id="share-report" className="panel mt-8 p-5">
+    <section id="share-report" className="panel mt-8 p-5 print:hidden">
       <h2 className="text-[17px] font-semibold">Share this report</h2>
       {share ? (
         <>

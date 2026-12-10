@@ -33,7 +33,7 @@ function DailyBars({ daily }: { daily: { day: string; arrivals: number; taps: nu
   const labelEvery = Math.ceil(daily.length / 7);
   return (
     <figure className="mt-4">
-      <div className="h-5 text-[13px] text-mute" aria-live="polite">{shown ? <><span className="text-white">{dayLabel(shown.day)}</span> · {num(shown.arrivals)} {shown.arrivals === 1 ? "request" : "requests"} · {num(shown.taps)} {shown.taps === 1 ? "tap" : "taps"}</> : "Point at a day for its numbers."}</div>
+      <div className="h-5 text-[13px] text-mute print:hidden" aria-live="polite">{shown ? <><span className="text-white">{dayLabel(shown.day)}</span> · {num(shown.arrivals)} {shown.arrivals === 1 ? "request" : "requests"} · {num(shown.taps)} {shown.taps === 1 ? "tap" : "taps"}</> : "Point at a day for its numbers."}</div>
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 w-full" role="img" aria-label={`Requests per day for the last ${daily.length} days. The table below has every number.`} onMouseLeave={() => setAt(null)}>
         {[0, 0.5, 1].map((f) => (
           <g key={f}>
@@ -63,6 +63,8 @@ export const ZONES: [string, string][] = [["America/Los_Angeles", "Pacific"], ["
  * A campaign's results, read-only. The dashboard shows it with links into the
  * campaign; a shared report link shows the same thing with none.
  */
+const zoneName = (z: string) => { const known = ZONES.find(([v]) => v === z)?.[1]; return known ? (z === "UTC" ? known : `${known} time`) : z.replace(/_/g, " "); };
+
 export function ResultsView({ data, name, eyebrow, links, onDays, onZone, children }: {
   data: CampaignResults; name: string; eyebrow: string; links: boolean;
   onDays: (days: number) => void; onZone: (zone: string) => void; children?: ReactNode;
@@ -77,8 +79,12 @@ export function ResultsView({ data, name, eyebrow, links, onDays, onZone, childr
     <>
       <p className="eyebrow">{eyebrow}</p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-[30px] font-semibold tracking-tight">{name}</h1>
-        <div role="group" aria-label="Time range" className="flex rounded-lg border border-white/10 p-0.5 text-[13px]">
+        <div>
+          <h1 className="text-[30px] font-semibold tracking-tight">{name}</h1>
+          <p className="mt-1 hidden text-[13px] text-mute print:block">Last {data.days} days · days counted in {zoneName(data.zone)} · made {new Date().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}</p>
+        </div>
+        <button className="btn-quiet order-last min-h-9 px-3 text-[13px]" onClick={() => window.print()}>Save as PDF</button>
+        <div role="group" aria-label="Time range" className="flex rounded-lg border border-white/10 p-0.5 text-[13px] print:hidden">
           {WINDOWS.map((w) => (
             <button key={w} aria-pressed={data.days === w} className={`min-h-9 rounded-md px-3 ${data.days === w ? "bg-white/10 text-white" : "text-mute hover:text-white"}`} onClick={() => onDays(w)}>Last {w} days</button>
           ))}
@@ -107,7 +113,7 @@ export function ResultsView({ data, name, eyebrow, links, onDays, onZone, childr
                 <button className="text-[13px] font-medium text-signal underline-offset-4 hover:underline" aria-expanded={table} onClick={() => setTable(!table)}>{table ? "Hide the table" : "Show as a table"}</button>
               </div>
               <DailyBars daily={data.daily} />
-              <label className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-mute">Days are counted in
+              <label className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-mute print:hidden">Days are counted in
                 <select aria-label="Time zone for days" className="rounded-md border border-white/10 bg-ink px-2 py-1 text-white" value={data.zone} onChange={(e) => onZone(e.target.value)}>
                   {zoneChoices.map((z) => <option key={z} value={z}>{ZONES.find(([v]) => v === z)?.[1] ?? z.replace(/_/g, " ")}{z !== "UTC" && ZONES.some(([v]) => v === z) ? " time" : ""}</option>)}
                 </select>
