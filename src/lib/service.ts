@@ -6,7 +6,7 @@ import type { Moment } from "../moments/types";
 import { buildView } from "../moments/view";
 import { API_SCOPES, CodeTakenError, ConflictError, type Db } from "./db";
 import {
-  assembleMoment, cleanDraft, cleanIndexInput, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
+  assembleMoment, cleanDraft, cleanIndexEdit, cleanIndexInput, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
   type IndexEntry, type MomentRow,
 } from "./moment-domain";
 import {
@@ -261,6 +261,15 @@ export class Service {
   }
 
   /** Loads the three demo fixtures into the index as approved, labelled samples. Skips what is already there. */
+  /** A reviewer corrects an entry's facts. Like approval, this changes no live page: each creator publishes when ready. */
+  async editIndexEntry(id: string, input: unknown): Promise<IndexEntry> {
+    await this.reviewer();
+    const entry = await this.db.indexEntry(id);
+    if (!entry) throw new NotFoundError("Not found.");
+    await this.db.updateIndexResult(id, cleanIndexEdit(input, entry.result), this.session.userId);
+    return (await this.db.indexEntry(id))!;
+  }
+
   async seedDemoIndex(): Promise<number> {
     await this.reviewer();
     const have = new Set((await this.db.approvedIndex()).map((e) => `${e.subject}|${e.market}|${e.result.name}|${e.result.item.name}`));

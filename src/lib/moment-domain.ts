@@ -23,6 +23,8 @@ export interface MomentDraft {
   status: MomentStatus;
   cardLabel?: string;
   cardHint?: string;
+  /** No code is burned into the video: only the description link is exported. The video code still exists and is never reused. */
+  linkOnly?: boolean;
 }
 
 export interface MomentRow {
@@ -123,6 +125,7 @@ export function cleanDraft(input: unknown, base: MomentDraft): MomentDraft {
     const text = t(g.text, 240);
     out.deal = text ? { text, startsAt: iso(g.startsAt), endsAt: iso(g.endsAt), state: g.state === "paused" || g.state === "sold_out" ? g.state : undefined } : undefined;
   }
+  if (has("linkOnly")) out.linkOnly = d.linkOnly === true ? true : undefined;
   if (has("cardLabel")) out.cardLabel = opt(t(d.cardLabel, 22));
   if (has("cardHint")) out.cardHint = opt(t(d.cardHint, 26));
   if (out.endSec <= out.startSec) out.endSec = out.startSec + 15;
@@ -219,4 +222,53 @@ export function cleanIndexInput(input: unknown): Pick<IndexEntry, "subject" | "a
       actions,
     },
   };
+}
+
+export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+
+/** "11:00-21:00" or "11:00-14:30, 17:00-22:00". Blank means closed that day. */
+export function parseHoursLine(line: unknown, day: string): [string, string][] {
+  const s = t(line, 60);
+  if (!s) return [];
+  return s.split(",").map((part) => {
+    const m = /^\s*([01]?\d|2[0-3]):([0-5]\d)\s*[-–]\s*([01]?\d|2[0-4]):([0-5]\d)\s*$/.exec(part);
+    if (!m) throw new InputError(`${day}: write hours like 11:00-21:00.`);
+    const open = `${m[1]!.padStart(2, "0")}:${m[2]}`, close = `${m[3]!.padStart(2, "0")}:${m[4]}`;
+    if (close <= open || close > "24:00") throw new InputError(`${day}: closing has to be after opening on the same day. For a place open past midnight, end the day at 24:00 and start the next at 00:00.`);
+    return [open, close] as [string, string];
+  });
+}
+export const hoursLine = (ranges: [string, string][] | undefined) => (ranges ?? []).map(([a, b]) => `${a}-${b}`).join(", ");
+
+/**
+ * A reviewer's correction to the facts of one entry: hours, pickup, whether
+ * the item is still offered, and when and where that was checked. The name,
+ * the item and the links are not editable here: a different item is a
+ * different entry. Photos are not accepted yet (no permitted-photo storage).
+ */
+export function cleanIndexEdit(input: unknown, current: Result, today = new Date().toISOString().slice(0, 10)): Result {
+  const d = (input ?? {}) as Record<string, unknown>;
+  const date = (v: unknown, what: string) => {
+    const s = t(v, 10);
+    if (!s) return undefined;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(Date.parse(s))) throw new InputError(`${what}: write the date as YYYY-MM-DD.`);
+    if (s > today) throw new InputError(`${what} cannot be in the future.`);
+    return s;
+  };
+  const source = t(d.source, 80), verifiedOn = date(d.verifiedOn, "Checked on");
+  if (!source || !verifiedOn) throw new InputError("Say where this was checked and on what date.");
+  const zone = t(d.timeZone, 40) || current.timeZone;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); } catch { throw new InputError("Unknown time zone."); }
+  const out: Result = { ...current, source, verifiedOn, timeZone: zone, item: { ...current.item, detail: opt(t(d.detail, 240)), price: opt(t(d.price, 20)) } };
+  // Hours not verified means no hours at all: the page then says so and never shows open or closed.
+  if (d.hoursVerified === true) {
+    const lines = Array.isArray(d.hours) ? d.hours : [];
+    const hours: NonNullable<Result["hours"]> = {};
+    DAY_NAMES.forEach((name, i) => { const r = parseHoursLine(lines[i], name); if (r.length) hours[i as 0] = r; });
+    out.hours = hours;
+  } else delete out.hours;
+  if (d.pickup === true) out.pickup = true; else delete out.pickup;
+  const removed = date(d.itemRemovedOn, "No longer offered since");
+  if (removed) { out.itemRemovedOn = removed; out.removedNote = opt(t(d.removedNote, 120)); } else { delete out.itemRemovedOn; delete out.removedNote; }
+  return out;
 }

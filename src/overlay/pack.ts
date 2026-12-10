@@ -20,7 +20,8 @@ export function cardSpecFor(scanBase: string, row: Pick<MomentRow, "draft" | "vi
 /** Everything an editor needs for one video: where each overlay goes, when, and the description lines. */
 export function exportPack(scanBase: string, rows: MomentRow[]) {
   const ordered = rows.slice().sort((a, b) => a.draft.startSec - b.draft.startSec);
-  const moments = ordered.map((row) => {
+  // A link-only moment has no on-video card: it is in the description lines and not in the overlay manifest.
+  const moments = ordered.filter((row) => !row.draft.linkOnly).map((row) => {
     const card = overlayCard(cardSpecFor(scanBase, row));
     const slug = `${slugOf(row.draft.label)}-${row.video_code}`;
     return {

@@ -59,6 +59,7 @@ export interface Db {
   indexByStatus(status: ReviewStatus): Promise<IndexEntry[]>;
   indexByAccount(accountId: string): Promise<IndexEntry[]>;
   reviewIndexEntry(id: string, status: ReviewStatus, by: string, note: string | null): Promise<void>;
+  updateIndexResult(id: string, result: IndexEntry["result"], by: string): Promise<void>;
 }
 
 export class MemoryDb implements Db {
@@ -144,6 +145,11 @@ export class MemoryDb implements Db {
   async reviewIndexEntry(id: string, status: ReviewStatus, by: string, note: string | null) {
     const r = this.indexRows.find((e) => e.id === id)!;
     r.status = status; r.reviewed_by = by; r.reviewed_at = this.now(); r.review_note = note;
+  }
+
+  async updateIndexResult(id: string, result: IndexEntry["result"], by: string) {
+    const r = this.indexRows.find((e) => e.id === id)!;
+    r.result = structuredClone(result); r.reviewed_by = by; r.reviewed_at = this.now();
   }
 
   tokenRows: ApiToken[] = [];

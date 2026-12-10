@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
+import { DAY_NAMES, hoursLine, type IndexEntry } from "../../../lib/moment-domain";
 import { marketById } from "../../../moments/markets";
 import { ErrorLine, Shell, useAction } from "../../components/ui";
-import { getReview, reviewEntry, seedDemo } from "../../server/fns";
+import { editEntry, getReview, reviewEntry, seedDemo } from "../../server/fns";
 
 export const Route = createFileRoute("/app/review")({ loader: () => getReview(), component: ReviewPage });
 
@@ -12,6 +13,7 @@ function ReviewPage() {
   const decide = useServerFn(reviewEntry), seed = useServerFn(seedDemo);
   const action = useAction<null>(), seeding = useAction<number>();
   const [seeded, setSeeded] = useState<number | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const where = (m: string | null) => (m ? marketById(m)?.name ?? m : "Everywhere");
   return (
     <Shell account={account.name} crumbs={[{ label: "Campaigns", to: "/app" }, { label: "Index review" }]}>
@@ -31,9 +33,11 @@ function ReviewPage() {
                   <p className="text-mute">Source: {e.result.source} · checked {e.result.verifiedOn}{e.result.actions.site ? <> · <a className="break-all underline" href={e.result.actions.site} target="_blank" rel="noreferrer noopener">{e.result.actions.site}</a></> : null}</p>
                 </div>
                 <div className="flex gap-2">
+                  <button className="btn-quiet" aria-expanded={editing === e.id} onClick={() => setEditing(editing === e.id ? null : e.id)}>Edit facts</button>
                   <button className="btn" disabled={action.busy} onClick={() => action.run(() => decide({ data: { id: e.id, decision: "approved" } }))}>Approve</button>
                   <button className="btn-quiet" disabled={action.busy} onClick={() => action.run(() => decide({ data: { id: e.id, decision: "rejected" } }))}>Reject</button>
                 </div>
+                {editing === e.id && <EditFacts entry={e} onDone={() => setEditing(null)} />}
               </li>
             ))}
           </ul>
@@ -47,7 +51,11 @@ function ReviewPage() {
           {approved.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-line py-2">
               <span><span className="font-medium text-white">{e.result.name}</span> · {e.result.item.name} <span className="text-mute">· “{e.subject}” · {where(e.market)}{e.result.synthetic ? " · sample" : ""}</span></span>
-              <button className="text-[13px] text-mute underline-offset-4 hover:text-white hover:underline" disabled={action.busy} onClick={() => action.run(() => decide({ data: { id: e.id, decision: "rejected" } }))}>Withdraw</button>
+              <span className="flex gap-4">
+                <button className="min-h-11 text-[13px] text-mute underline-offset-4 hover:text-white hover:underline" aria-expanded={editing === e.id} onClick={() => setEditing(editing === e.id ? null : e.id)}>Edit facts</button>
+                <button className="min-h-11 text-[13px] text-mute underline-offset-4 hover:text-white hover:underline" disabled={action.busy} onClick={() => action.run(() => decide({ data: { id: e.id, decision: "rejected" } }))}>Withdraw</button>
+              </span>
+              {editing === e.id && <EditFacts entry={e} onDone={() => setEditing(null)} />}
             </li>
           ))}
         </ul>
@@ -61,5 +69,53 @@ function ReviewPage() {
         <ErrorLine error={seeding.error} />
       </section>
     </Shell>
+  );
+}
+
+/** Hours, pickup, whether the item is still offered, and when and where that was checked. */
+function EditFacts({ entry, onDone }: { entry: IndexEntry; onDone: () => void }) {
+  const r = entry.result;
+  const save = useServerFn(editEntry), saving = useAction<null>();
+  const [f, setF] = useState({
+    source: r.source, verifiedOn: r.verifiedOn, timeZone: r.timeZone, detail: r.item.detail ?? "", price: r.item.price ?? "",
+    hoursVerified: !!r.hours, hours: DAY_NAMES.map((_, i) => hoursLine(r.hours?.[i as 0])), pickup: r.pickup === true,
+    itemRemovedOn: r.itemRemovedOn ?? "", removedNote: r.removedNote ?? "",
+  });
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+  const id = (k: string) => `e-${entry.id}-${k}`;
+  const isPlace = (r.type ?? "place") === "place";
+  return (
+    <form className="mt-3 grid w-full basis-full gap-4 rounded-xl border border-line bg-ink p-4 text-[14px]" onSubmit={(ev) => { ev.preventDefault(); saving.run(() => save({ data: { id: entry.id, edit: f } }), onDone); }}>
+      <p className="text-[13px] text-mute">Change only what the source shows. Saving changes no live page: a creator's page picks this up the next time they publish.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div><label className="label" htmlFor={id("source")}>Where this was checked</label><input id={id("source")} className="field" maxLength={80} required value={f.source} onChange={(e) => set("source", e.target.value)} /></div>
+        <div><label className="label" htmlFor={id("verifiedOn")}>Checked on</label><input id={id("verifiedOn")} className="field" type="date" required value={f.verifiedOn} onChange={(e) => set("verifiedOn", e.target.value)} /></div>
+        <div><label className="label" htmlFor={id("detail")}>Item detail</label><input id={id("detail")} className="field" maxLength={240} value={f.detail} onChange={(e) => set("detail", e.target.value)} /></div>
+        <div><label className="label" htmlFor={id("price")}>Price</label><input id={id("price")} className="field" maxLength={20} value={f.price} onChange={(e) => set("price", e.target.value)} /></div>
+      </div>
+      {isPlace && (
+        <fieldset className="grid gap-3">
+          <legend className="label">Opening hours</legend>
+          <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 accent-[#f5b942]" checked={f.hoursVerified} onChange={(e) => set("hoursVerified", e.target.checked)} /><span>Hours are verified from the source</span></label>
+          {f.hoursVerified ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {DAY_NAMES.map((d, i) => (
+                <div key={d} className="flex items-center gap-2"><label className="w-24 text-mute" htmlFor={id(`h${i}`)}>{d}</label><input id={id(`h${i}`)} className="field" placeholder="Closed" value={f.hours[i]} onChange={(e) => set("hours", f.hours.map((x, n) => (n === i ? e.target.value : x)))} /></div>
+              ))}
+              <p className="text-[12px] text-mute sm:col-span-2">Write 11:00-21:00, or 11:00-14:30, 17:00-22:00 for a split day. Leave a day blank when closed.</p>
+              <div className="sm:col-span-2"><label className="label" htmlFor={id("tz")}>Time zone</label><input id={id("tz")} className="field" value={f.timeZone} onChange={(e) => set("timeZone", e.target.value)} /></div>
+            </div>
+          ) : <p className="text-[12px] text-mute">Without verified hours the page says "Hours not verified" and never shows open or closed.</p>}
+          <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 accent-[#f5b942]" checked={f.pickup} onChange={(e) => set("pickup", e.target.checked)} /><span>Pickup ordering is verified</span></label>
+        </fieldset>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div><label className="label" htmlFor={id("removed")}>No longer offered since</label><input id={id("removed")} className="field" type="date" value={f.itemRemovedOn} onChange={(e) => set("itemRemovedOn", e.target.value)} /><p className="mt-1 text-[12px] text-mute">Set a date and the page stops showing this as a match and says so plainly.</p></div>
+        <div><label className="label" htmlFor={id("note")}>What to say (optional)</label><input id={id("note")} className="field" maxLength={120} placeholder="was discontinued by its maker" value={f.removedNote} onChange={(e) => set("removedNote", e.target.value)} /></div>
+      </div>
+      <p className="text-[12px] text-mute">Photos cannot be added yet: there is no storage for permitted photos, so every entry shows an illustration.</p>
+      <div className="flex gap-2"><button className="btn" disabled={saving.busy}>{saving.busy ? "Saving…" : "Save facts"}</button><button type="button" className="btn-quiet" onClick={onDone}>Cancel</button></div>
+      <ErrorLine error={saving.error} />
+    </form>
   );
 }

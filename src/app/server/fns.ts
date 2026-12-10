@@ -25,6 +25,7 @@ export const previewMoment = createServerFn({ method: "POST" }).validator(raw).h
 export const suggestEntry = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.suggestEntry(data));
 export const getReview = createServerFn({ method: "GET" }).handler(() => impl.getReview());
 export const reviewEntry = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.reviewEntry(data));
+export const editEntry = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.editEntry(data));
 export const seedDemo = createServerFn({ method: "POST" }).handler(() => impl.seedDemo());
 export const createToken = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createToken(data));
 export const revokeToken = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.revokeToken(data));
