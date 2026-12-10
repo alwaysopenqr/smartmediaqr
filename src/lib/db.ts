@@ -2,6 +2,7 @@ import type { Account, Campaign, Destination, Placement, Role } from "./domain";
 import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
 import type { Moment } from "../moments/types";
 import type { Outcome } from "./metrics";
+import type { AiringRow } from "./airings";
 
 export const API_SCOPES = ["moments:read", "moments:write", "moments:publish", "outcomes:write"] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -48,6 +49,10 @@ export interface Db {
   /** Stores one report. The same partner id and status again returns the first row and stores nothing. */
   recordOutcome(o: Omit<Outcome, "id" | "created_at">): Promise<{ outcome: Outcome; duplicate: boolean }>;
   outcomesByMoment(momentId: string): Promise<Outcome[]>;
+  airingsByCampaign(campaignId: string): Promise<AiringRow[]>;
+  /** Adds airings; one that is already there (same station and time) is skipped. Returns how many were new. */
+  addAirings(rows: Pick<AiringRow, "account_id" | "campaign_id" | "station" | "aired_at" | "spot_seconds" | "zone" | "created_by">[]): Promise<number>;
+  deleteAirings(campaignId: string): Promise<void>;
   /** The stored answer for a retried request, if this token already made it. */
   apiReplay(tokenId: string, key: string): Promise<{ status: number; body: unknown; fingerprint: string } | null>;
   saveApiReplay(tokenId: string, key: string, fingerprint: string, status: number, body: unknown): Promise<void>;
@@ -187,6 +192,19 @@ export class MemoryDb implements Db {
   }
   async apiReplay(tokenId: string, key: string) { return this.replays.get(`${tokenId}|${key}`) ?? null; }
   async saveApiReplay(tokenId: string, key: string, fingerprint: string, status: number, body: unknown) { if (!this.replays.has(`${tokenId}|${key}`)) this.replays.set(`${tokenId}|${key}`, { status, body: structuredClone(body), fingerprint }); }
+
+  airingRows: AiringRow[] = [];
+  async airingsByCampaign(campaignId: string) { return this.airingRows.filter((a) => a.campaign_id === campaignId).sort((a, b) => a.aired_at.localeCompare(b.aired_at)).map((a) => ({ ...a })); }
+  async addAirings(rows: Pick<AiringRow, "account_id" | "campaign_id" | "station" | "aired_at" | "spot_seconds" | "zone" | "created_by">[]) {
+    let added = 0;
+    for (const r of rows) {
+      const at = new Date(r.aired_at).toISOString();
+      if (this.airingRows.some((x) => x.campaign_id === r.campaign_id && x.station.toLowerCase() === r.station.toLowerCase() && x.aired_at === at)) continue;
+      this.airingRows.push({ ...r, aired_at: at, id: crypto.randomUUID(), created_at: this.now() }); added++;
+    }
+    return added;
+  }
+  async deleteAirings(campaignId: string) { this.airingRows = this.airingRows.filter((a) => a.campaign_id !== campaignId); }
 
   outcomeRows: Outcome[] = [];
   async recordOutcome(o: Omit<Outcome, "id" | "created_at">) {

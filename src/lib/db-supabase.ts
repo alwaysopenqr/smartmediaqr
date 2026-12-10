@@ -3,6 +3,7 @@ import { CodeTakenError, ConflictError, type ApiToken, type Db, type LiveChannel
 import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
 import type { Moment } from "../moments/types";
 import type { Outcome } from "./metrics";
+import type { AiringRow } from "./airings";
 import type { Account, Campaign, Destination, Placement, Role } from "./domain";
 
 function ok<T>(res: { data: T | null; error: { message: string; code?: string } | null }): T {
@@ -100,6 +101,20 @@ export class SupabaseDb implements Db {
   async updateIndexResult(id: string, result: IndexEntry["result"], by: string) {
     ok(await this.sb.from("index_entries").update({ result, reviewed_by: by, reviewed_at: new Date().toISOString() }).eq("id", id).select("id"));
   }
+
+  async airingsByCampaign(campaignId: string) {
+    const rows = ok(await this.sb.from("airings").select("*").eq("campaign_id", campaignId).order("aired_at").limit(2000)) as AiringRow[];
+    return rows.map((r) => ({ ...r, aired_at: new Date(r.aired_at).toISOString() }));
+  }
+  async addAirings(rows: Pick<AiringRow, "account_id" | "campaign_id" | "station" | "aired_at" | "spot_seconds" | "zone" | "created_by">[]) {
+    if (!rows.length) return 0;
+    // The unique index is on an expression, so duplicates are skipped by reading first rather than by upsert.
+    const have = new Set((await this.airingsByCampaign(rows[0]!.campaign_id)).map((a) => `${a.station.toLowerCase()}|${a.aired_at}`));
+    const fresh = rows.filter((r) => !have.has(`${r.station.toLowerCase()}|${new Date(r.aired_at).toISOString()}`));
+    if (fresh.length) ok(await this.sb.from("airings").insert(fresh).select("id"));
+    return fresh.length;
+  }
+  async deleteAirings(campaignId: string) { ok(await this.sb.from("airings").delete().eq("campaign_id", campaignId).select("id")); }
 
   async liveChannelByCampaign(campaignId: string) {
     return ok(await this.sb.from("live_channels").select("*").eq("campaign_id", campaignId).maybeSingle()) as LiveChannel | null;

@@ -9,7 +9,7 @@ import { ACTION_KEYS, type MomentEntry, type PublishedMoment, type Result } from
 import { buildView } from "../moments/view";
 import { handleLive, type LiveEnv } from "./live";
 import { pageCacheKey, readPage, storePage } from "./page-cache";
-import { hourOf, type TallyPoint } from "../tally/buckets";
+import { minuteOf, type TallyPoint } from "../tally/buckets";
 
 export interface Env {
   /** code -> current destination. Written by publish, read here. */
@@ -106,7 +106,7 @@ async function tally(req: Request, env: Env, code: string, dest: StoredDestinati
   if (!env.TALLY || !campaignId || !/^[0-9a-f-]{36}$/.test(campaignId)) return;
   const q = new URL(req.url).searchParams;
   const preview = env.SIMULATE === "on" && (q.has("at") || q.has("geo"));
-  await env.TALLY.get(env.TALLY.idFromName(campaignId) as never).add(hourOf(new Date()), {
+  await env.TALLY.get(env.TALLY.idFromName(campaignId) as never).add(minuteOf(new Date()), {
     code, placementId: dest.placementId ?? "", event: moment?.event ?? "scan", momentId: moment?.momentId ?? "",
     entry: (moment?.entry ?? "") as TallyPoint["entry"], market: moment?.market ?? "", marketHow: moment?.marketHow ?? "",
     view: moment?.view ?? "", action: moment?.action ?? "", bot, preview,
