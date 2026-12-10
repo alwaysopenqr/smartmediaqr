@@ -18,7 +18,7 @@ import {
   type IndexEntry, type MomentRow,
 } from "./moment-domain";
 import {
-  cleanDetails, generateCode, InputError, MEDIA_FIELDS, parseDestination, resolveDestination,
+  cleanDetails, generateCode, InputError, MEDIA_FIELDS, MEDIA_LABEL, parseDestination, parseExternalUrl, resolveDestination,
   type Account, type Campaign, type Destination, type Placement, type Role, type StoredDestination,
 } from "./domain";
 
@@ -50,6 +50,9 @@ export interface AiringView {
 export const RESULT_WINDOWS = [7, 28, 90] as const;
 /** The placement details worth comparing, per media type. */
 const GROUP_BY: Record<string, string[]> = { tv: ["station", "daypart", "market"], print: ["publication", "issue"], ooh: ["operator", "location"], other: ["channel"] };
+/** The campaign that holds codes made from the one-step start. */
+export const QUICK_CAMPAIGN = "Quick codes";
+
 export interface CampaignResults {
   /** False when the counts could not be read; the screen says so instead of showing zeros. */
   available: boolean;
@@ -145,6 +148,24 @@ export class Service {
         if (!(e instanceof CodeTakenError) || attempt >= 9) throw e;
       }
     }
+  }
+
+  /**
+   * One step from "where should it go" to a working code: checks the address,
+   * then makes a placement that points to it in the account's "Quick codes"
+   * campaign (created the first time). Nothing is created for a bad address.
+   */
+  async quickStart(input: unknown): Promise<{ placementId: string; campaignId: string }> {
+    const d = (input ?? {}) as Record<string, unknown>;
+    const url = parseExternalUrl(typeof d.url === "string" ? d.url : "");
+    const media = requireMedia(typeof d.media === "string" ? d.media : "");
+    const { account } = await this.account();
+    await this.can(account.id, true);
+    const campaign = (await this.db.campaigns(account.id)).find((c) => c.name === QUICK_CAMPAIGN) ?? await this.db.createCampaign(account.id, QUICK_CAMPAIGN);
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    const placement = await this.createPlacement(campaign.id, { name: `${host} (${MEDIA_LABEL[media]})`.slice(0, 160), media });
+    await this.setPlacementDestination(placement.id, { kind: "url", url });
+    return { placementId: placement.id, campaignId: campaign.id };
   }
 
   /**

@@ -98,6 +98,7 @@ export const getPlacement = (input: unknown) => { const data = obj(input); retur
   };
 }); };
 
+export const quickStart = (input: unknown) => write(async () => (await (await service()).quickStart(obj(input))).placementId);
 export const createCampaign = (input: unknown) => { const data = obj(input); return write(async () => (await (await service()).createCampaign(str(data.name))).id); };
 
 export const createPlacement = (input: unknown) => { const data = obj(input); return write(async () => (await (await service()).createPlacement(str(data.campaignId), { name: str(data.name), media: str(data.media), details: data.details })).id); };

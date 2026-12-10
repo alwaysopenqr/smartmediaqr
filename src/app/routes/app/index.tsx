@@ -1,6 +1,7 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
+import { QuickStart } from "../../components/quick-start";
 import { DestinationEditor, ErrorLine, Shell, useAction } from "../../components/ui";
 import { createCampaign, createToken, getCampaigns, revokeToken } from "../../server/fns";
 
@@ -22,13 +23,15 @@ function Campaigns() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">Campaigns</p>
-          <h1 className="mt-2 text-[30px] font-semibold tracking-tight">{campaigns.length ? "Your campaigns" : "Start your first campaign"}</h1>
+          <h1 className="mt-2 text-[30px] font-semibold tracking-tight">{campaigns.length ? "Your campaigns" : "Start here"}</h1>
         </div>
       </div>
 
+      {canEdit && <QuickStart first={!campaigns.length} />}
+
       {canEdit && (
         <form onSubmit={submit} className="panel mt-6 p-5">
-          <label className="label" htmlFor="campaign-name">New campaign</label>
+          <label className="label" htmlFor="campaign-name">{campaigns.length ? "New campaign" : "Or set up a campaign yourself"}</label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input id="campaign-name" className="field" placeholder="Spring sale 2027" value={name} onChange={(e) => setName(e.target.value)} />
             <button className="btn shrink-0" disabled={action.busy || !name.trim()}>{action.busy ? "Creating…" : "Create campaign"}</button>
