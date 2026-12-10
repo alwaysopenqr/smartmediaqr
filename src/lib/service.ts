@@ -9,7 +9,7 @@ import { overlayCard } from "../overlay/card";
 import { cardSpecFor } from "../overlay/pack";
 import { API_SCOPES, CodeTakenError, ConflictError, type Db } from "./db";
 import { hourOf, TALLY, toScanEvents, type MinuteRows, type TallyRow } from "../tally/buckets";
-import { airingLift, AIRINGS, parseAiringLog, type LiftReport } from "./airings";
+import { airingLift, AIRINGS, localDate, parseAiringLog, safeZone, zonedToUtc, type LiftReport } from "./airings";
 import { summarize, type Summary } from "./metrics";
 import {
   assembleMoment, cleanDraft, cleanIndexEdit, cleanIndexInput, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
@@ -52,6 +52,8 @@ export interface CampaignResults {
   /** False when the counts could not be read; the screen says so instead of showing zeros. */
   available: boolean;
   days: number;
+  /** The zone the days are counted in. */
+  zone: string;
   /** Everything in the campaign: moments and ordinary placements together. */
   total: Summary;
   moments: { id: string; label: string; published: boolean; summary: Summary }[];
@@ -59,7 +61,7 @@ export interface CampaignResults {
   placements: { id: string; name: string; media: string; code: string; arrivals: number }[];
   /** Placement requests grouped by what the buyer compares: station and daypart, publication and issue, operator and location. */
   groups: { media: string; key: string; label: string; rows: { value: string; placements: number; arrivals: number }[] }[];
-  /** Per UTC day, oldest first, every day in the window present. */
+  /** Per calendar day in `zone`, oldest first, every day in the window present. */
   daily: { day: string; arrivals: number; taps: number }[];
 }
 export interface LiveGateway {
@@ -322,21 +324,30 @@ export class Service {
    * scan Worker's hourly buckets; confirmed outcomes from the partner reports.
    * Bots and staging simulations are reported apart, never inside a count.
    */
-  async results(campaignId: string, days: number, now = new Date()): Promise<CampaignResults> {
+  async results(campaignId: string, days: number, now = new Date(), zoneInput: unknown = "UTC"): Promise<CampaignResults> {
     await this.liveCampaign(campaignId, false);
     const window = (RESULT_WINDOWS as readonly number[]).includes(days) ? days : 28;
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (window - 1)));
+    // Days are calendar days in the viewer's zone: the window ends today there and starts at that zone's midnight.
+    const zone = safeZone(zoneInput);
+    const [ty, tm, td] = localDate(now, zone).split("-").map(Number) as [number, number, number];
+    const dayAt = (i: number) => new Date(Date.UTC(ty, tm - 1, td - (window - 1) + i)).toISOString().slice(0, 10);
+    const [sy, sm, sd] = dayAt(0).split("-").map(Number) as [number, number, number];
+    const start = zonedToUtc(sy, sm, sd, 0, 0, 0, zone) ?? new Date(Date.UTC(sy, sm - 1, sd));
     const [moments, placements] = [await this.db.momentsByCampaign(campaignId), await this.db.placementsByCampaign(campaignId)];
     let rows: TallyRow[] = [], available = false;
     if (this.tally) { try { rows = await this.tally.read(campaignId, hourOf(start)); available = true; } catch { rows = []; } }
+    const days_ = new Map<string, { arrivals: number; taps: number }>();
+    for (let i = 0; i < window; i++) days_.set(dayAt(i), { arrivals: 0, taps: 0 });
+    const dayOfHour = new Map<string, string>();
+    const dayOf = (hour: string) => { let d = dayOfHour.get(hour); if (!d) { d = localDate(new Date(`${hour}:00:00Z`), zone); dayOfHour.set(hour, d); } return d; };
+    // An hour that falls on a local day outside the window is left out of everything, so totals and the chart agree.
+    rows = rows.filter((r) => days_.has(dayOf(r.hour)));
     const outcomes = (await Promise.all(moments.map((m) => this.db.outcomesByMoment(m.id)))).flat().filter((o) => o.occurred_at >= start.toISOString());
     const events = toScanEvents(rows);
-    const days_ = new Map<string, { arrivals: number; taps: number }>();
-    for (let i = 0; i < window; i++) days_.set(new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10), { arrivals: 0, taps: 0 });
     const perCode = new Map<string, number>();
     for (const r of rows) {
       if (r.bot || r.preview) continue;
-      const d = days_.get(r.hour.slice(0, 10));
+      const d = days_.get(dayOf(r.hour));
       if (d) { if (r.event === "action") d.taps += r.n; else d.arrivals += r.n; }
       if (r.event === "scan") perCode.set(r.code, (perCode.get(r.code) ?? 0) + r.n);
     }
@@ -361,7 +372,7 @@ export class Service {
     }
     return {
       groups,
-      available, days: window,
+      available, days: window, zone,
       total: summarize(events, outcomes),
       moments: moments.sort((a, b) => a.draft.startSec - b.draft.startSec).map((m) => ({
         id: m.id, label: m.draft.label, published: m.published_version > 0,

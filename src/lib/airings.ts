@@ -32,6 +32,16 @@ export function localParts(at: Date, zone: string): { hour: number; minute: numb
   const h = +p.hour!, m = +p.minute!;
   return { hour: h, minute: m, weekday: p.weekday!, label: `${p.weekday} ${p.month} ${p.day}, ${h % 12 || 12}:${p.minute} ${h < 12 ? "AM" : "PM"}` };
 }
+/** The calendar date ("2026-12-10") of an instant in a zone. */
+export function localDate(at: Date, zone: string): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+}
+/** A zone name the runtime knows, or "UTC". */
+export function safeZone(zone: unknown): string {
+  if (typeof zone !== "string" || !/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(zone) || zone.length > 40) return "UTC";
+  try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); return zone; } catch { return "UTC"; }
+}
 /** Broadcast dayparts by local hour. */
 export function daypart(hour: number): string {
   return hour < 5 ? "Overnight" : hour < 9 ? "Early morning" : hour < 16 ? "Daytime" : hour < 19 ? "Early fringe" : hour < 23 ? "Prime" : "Late";
