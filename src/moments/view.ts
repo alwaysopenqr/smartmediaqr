@@ -16,6 +16,8 @@ export interface MomentView {
   /** Places that used to offer the item and no longer do. Said plainly, never shown as matches. */
   removed: Result[];
   deal: { state: DealState; text: string; endsAt?: string; startsAt?: string } | null;
+  /** Paid placements for this market, in the listed order. Empty unless switched on. Never in best or more. */
+  sponsored: RankedResult[];
   /** Markets with at least one verified match, for the picker and the "wider area" step. */
   marketsWithMatches: Market[];
 }
@@ -45,16 +47,25 @@ export function rank(results: Result[], at: Date): RankedResult[] {
     .map(({ listed: _listed, ...r }) => r);
 }
 
-export function buildView(moment: Moment, input: { chosenCity?: string | null; geo: EdgeGeo; at: Date }): MomentView {
+function sponsoredFor(moment: Moment, marketId: string | null, organic: Result[], at: Date): RankedResult[] {
+  const listed = (moment.local ? (marketId ? moment.sponsored?.markets?.[marketId] : undefined) : moment.sponsored?.results) ?? [];
+  const shown = new Set(organic.map((r) => r.id));
+  // A place already in the results is not repeated as an ad, and a removed item is never advertised.
+  return listed.filter((r) => !r.itemRemovedOn && !shown.has(r.id)).slice(0, 2)
+    .map((result) => ({ result, open: openStatus(result.hours, result.timeZone, at), stale: false }));
+}
+
+export function buildView(moment: Moment, input: { chosenCity?: string | null; geo: EdgeGeo; at: Date; sponsored?: boolean }): MomentView {
   const deal = moment.deal ? { state: dealState(moment.deal, input.at), text: moment.deal.text, endsAt: moment.deal.endsAt, startsAt: moment.deal.startsAt } : null;
   const marketsWithMatches = MARKETS.filter((m) => (moment.markets[m.id] ?? []).some((r) => !r.itemRemovedOn));
-  const base = { moment, deal, marketsWithMatches, best: null, more: [], removed: [] as Result[] };
+  const base = { moment, deal, marketsWithMatches, best: null, more: [], removed: [] as Result[], sponsored: [] as RankedResult[] };
+  const paid = (marketId: string | null, organic: Result[]) => (input.sponsored && moment.sponsored?.disclosure ? sponsoredFor(moment, marketId, organic, input.at) : []);
 
   if (moment.status !== "active") return { ...base, kind: "inactive", market: null, marketHow: "not_local" };
 
   if (!moment.local) {
     const ranked = rank(moment.results ?? [], input.at);
-    return { ...base, kind: ranked.length ? "results" : "no_match", market: null, marketHow: "not_local", best: ranked[0] ?? null, more: ranked.slice(1), removed: (moment.results ?? []).filter((r) => r.itemRemovedOn) };
+    return { ...base, kind: ranked.length ? "results" : "no_match", market: null, marketHow: "not_local", best: ranked[0] ?? null, more: ranked.slice(1), removed: (moment.results ?? []).filter((r) => r.itemRemovedOn), sponsored: paid(null, moment.results ?? []) };
   }
 
   const choice = resolveMarket(input.chosenCity, input.geo);
@@ -67,5 +78,6 @@ export function buildView(moment: Moment, input: { chosenCity?: string | null; g
     market: choice.market, marketHow: choice.how,
     best: ranked[0] ?? null, more: ranked.slice(1),
     removed: all.filter((r) => r.itemRemovedOn),
+    sponsored: paid(choice.market.id, all),
   };
 }
