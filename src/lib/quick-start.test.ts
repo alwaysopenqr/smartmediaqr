@@ -39,6 +39,37 @@ describe("one-step start", () => {
     await expect(james.quickStart({ url: "Storefrontqr", media: "print" })).rejects.toThrow("Add the full address, like storefrontqr.com.");
     await expect(james.quickStart({ url: "   ", media: "print" })).rejects.toThrow("Type where a scan should go, like yourbusiness.com.");
   });
+  it("an agency gives each client its own workspace, kept apart, and switches between them", async () => {
+    const w = world(), agency = w.as("agency");
+    await agency.quickStart({ url: "agency.example.com", media: "print" });
+    const home = (await agency.account()).account;
+    const bistro = await agency.createClient("  The Bistro ");
+    const garage = await agency.createClient("Garage Co");
+    expect(bistro).toMatchObject({ name: "The Bistro", parent_account_id: home.id });
+    await expect(agency.createClient("the bistro")).rejects.toThrow("You already have a client with that name.");
+    await expect(agency.createClient("  ")).rejects.toThrow();
+    expect((await agency.workspaces()).map((x) => [x.name, x.client, x.current])).toEqual([[home.name, false, true], ["Garage Co", true, false], ["The Bistro", true, false]]);
+    // Switched to a client: a new code lands in that client, and its list shows only its own.
+    const inBistro = new Service(w.db, { put: async (k, v) => void w.kv.set(k, v), delete: async (k) => void w.kv.delete(k) }, { userId: "agency", email: "agency@example.com", accountId: await agency.switchTo(bistro.id) });
+    expect((await inBistro.account()).account.id).toBe(bistro.id);
+    await inBistro.quickStart({ url: "bistro.example.com", media: "tv" });
+    expect((await inBistro.listCampaigns()).campaigns).toHaveLength(1);
+    expect((await agency.listCampaigns()).campaigns).toHaveLength(1);
+    expect((await inBistro.listCampaigns()).campaigns[0]!.id).not.toBe((await agency.listCampaigns()).campaigns[0]!.id);
+    expect((await inBistro.workspaces()).find((x) => x.current)!.name).toBe("The Bistro");
+    // A client is added under the agency's own workspace even while looking at a client.
+    expect((await inBistro.createClient("Third")).parent_account_id).toBe(home.id);
+    // Someone else cannot switch into, see or be handed any of it; a stale choice falls back to their own.
+    const other = w.as("mallory"); await other.account();
+    await expect(other.switchTo(bistro.id)).rejects.toThrow("Not found.");
+    await expect(other.switchTo("nope")).rejects.toThrow("Not found.");
+    const stale = new Service(w.db, { put: async () => {}, delete: async () => {} }, { userId: "mallory", email: "mallory@example.com", accountId: bistro.id });
+    expect((await stale.account()).account.id).toBe((await other.account()).account.id);
+    expect((await other.workspaces())).toHaveLength(1);
+    // The garage never sees the bistro's code.
+    const inGarage = new Service(w.db, { put: async () => {}, delete: async () => {} }, { userId: "agency", email: "agency@example.com", accountId: garage.id });
+    expect((await inGarage.listCampaigns()).campaigns).toHaveLength(0);
+  });
   it("keeps accounts apart", async () => {
     const w = world();
     const a = await w.as("james").quickStart({ url: "https://example.com/a", media: "print" });

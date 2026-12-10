@@ -9,7 +9,7 @@ export type Destination =
   | { kind: "moment"; momentId: string; entry: "video" | "description" };
 
 export type Role = "owner" | "editor" | "viewer";
-export interface Account { id: string; name: string; kind: "advertiser" | "agency"; default_destination: Destination | null }
+export interface Account { id: string; name: string; kind: "advertiser" | "agency"; default_destination: Destination | null; /** Set on a client workspace: the agency it belongs to. */ parent_account_id?: string | null }
 export interface Campaign { id: string; account_id: string; name: string; evergreen_destination: Destination | null; created_at: string }
 export interface Placement {
   id: string; campaign_id: string; account_id: string; name: string; media: MediaProfile;

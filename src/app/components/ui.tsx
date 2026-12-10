@@ -11,7 +11,7 @@ export function Shell({ account, crumbs, children }: { account: string; crumbs?:
       <header className="flex items-center justify-between gap-4 py-5">
         <Link to="/app" className="text-[17px] font-semibold tracking-tight">SmartMedia<span className="text-signal">QR</span></Link>
         <div className="flex items-center gap-3 text-[13px] text-mute">
-          <span className="hidden sm:inline">{account}</span>
+          <span className="max-w-[40vw] truncate sm:max-w-none" title={account}>{account}</span>
           <button className="rounded-lg px-2 py-1 hover:text-white" onClick={() => out()}>Sign out</button>
         </div>
       </header>

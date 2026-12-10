@@ -42,12 +42,23 @@ export function authClient() {
 
 const g = globalThis as unknown as { __smqrLocalDb?: MemoryDb };
 
+/** The workspace the person last switched to. Only a preference: the service checks they belong to it. */
+const ACCOUNT_COOKIE = "smqr_account";
+function chosenAccount(): string | undefined {
+  const v = getCookies()[ACCOUNT_COOKIE];
+  return v && /^[0-9a-f-]{36}$/.test(v) ? v : undefined;
+}
+export function rememberAccount(id: string) {
+  const secure = new URL(getRequest().url).protocol === "https:";
+  setCookie(ACCOUNT_COOKIE, id, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+}
+
 export async function currentSession(): Promise<Session | null> {
-  if (localMode()) return { userId: "00000000-0000-4000-8000-000000000001", email: "local@smartmediaqr.test" };
+  if (localMode()) return { userId: "00000000-0000-4000-8000-000000000001", email: "local@smartmediaqr.test", accountId: chosenAccount() };
   if (!hasDatabase()) return null;
   // getUser checks the session with the auth server; a cookie alone is not trusted.
   const { data } = await authClient().auth.getUser();
-  return data.user?.email ? { userId: data.user.id, email: data.user.email } : null;
+  return data.user?.email ? { userId: data.user.id, email: data.user.email, accountId: chosenAccount() } : null;
 }
 
 function database(): Db {
