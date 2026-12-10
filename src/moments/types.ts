@@ -22,6 +22,9 @@ export interface Deal {
 /** Weekly hours in the place's own time zone. Key 0 is Sunday. Times are "HH:MM", 24 hour. */
 export type WeeklyHours = Partial<Record<0 | 1 | 2 | 3 | 4 | 5 | 6, [string, string][]>>;
 
+export const ACTION_KEYS = ["menu", "directions", "order", "book", "call", "site", "buy", "manual"] as const;
+export type ActionKey = (typeof ACTION_KEYS)[number];
+
 /** One reviewed entry of the index: an exact item at an exact place. */
 export interface Result {
   id: string;
@@ -31,8 +34,14 @@ export interface Result {
   item: { name: string; detail?: string; price?: string };
   /** "exact" is the subject itself; "close" is a clearly labelled near match. */
   match: "exact" | "close";
+  /** What a close match is, in the publisher's words: "Successor model", "Compatible replacement". */
+  matchLabel?: string;
+  /** A place has hours; a product, a route or a guide does not, and shows no open/closed line. */
+  type?: "place" | "item" | "route" | "guide" | "event";
   /** The item was verified here before and is no longer offered. Never shown as a match. */
   itemRemovedOn?: string;
+  /** Said in place of the default "no longer lists" sentence, e.g. "was discontinued by its maker". */
+  removedNote?: string;
   source: string;
   verifiedOn: string; // YYYY-MM-DD
   timeZone: string;
@@ -41,7 +50,9 @@ export interface Result {
   pickup?: boolean;
   distanceKm?: number;
   photo: { kind: "illustration" | "merchant" | "licensed"; credit?: string; palette: [string, string] };
-  actions: { menu?: string; directions?: string; order?: string; book?: string; call?: string; site?: string };
+  actions: Partial<Record<ActionKey, string>>;
+  /** Button text for an action when the default does not fit, e.g. "Search trains on the official site". */
+  actionLabels?: Partial<Record<ActionKey, string>>;
   /** Invented for a demo. Shown on the page. */
   synthetic?: boolean;
 }
@@ -59,7 +70,7 @@ export interface Moment {
   timeRange: { startSec: number; endSec: number };
   subject: { canonical: string; aliases: string[] };
   /** The place or thing actually shown in the video. Kept apart from nearby matches. */
-  originalReference?: { name: string; where?: string; note?: string; url?: string };
+  originalReference?: { name: string; where?: string; note?: string; url?: string; closedOn?: string };
   /** The step that outlives everything else. */
   evergreen?: Link;
   deal?: Deal;

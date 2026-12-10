@@ -38,9 +38,11 @@ contacting creators or merchants, anything in StorefrontQR.
 - [ ] Moments in the database: `moments`, `moment_entries`, drafts vs published snapshots, publish idempotency (extends `placements`; new migration, not yet applied anywhere).
 - [ ] Creator screen: timestamps → moment → action → confirm item/venue → preview (city, date, unavailable states) → export.
 - [ ] Reviewed index tables (entity, branch, aliases, source, verification date, hours, permitted photo, actions) with an admin review step.
-- [ ] Italy travel demo (Rome–Florence leg, official route search link, stale/closed fallback; no departure times).
-- [ ] DIY/product demo (exact model or parts list, manual, labelled successor); events and booking as typed fixtures.
-- [ ] Two moments in one clip switching at the right time; rendered-video export with cancel, bounded retries, dedupe.
+- [x] Italy travel demo (Rome–Florence leg, operators' own route search, closed featured venue said plainly; no departure times). Same in every city. Invented sample venue.
+- [x] DIY/product demo (parts list, steps, discontinued model said plainly, labelled successor; invented product).
+- [ ] Events and booking as typed fixtures.
+- [x] Two moments in one clip switching at the right time (decoded from the compressed MP4 frames, 16:9 and 9:16).
+- [ ] Rendered-video export with cancel, bounded retries, dedupe.
 - [ ] Paste-in YouTube link for a link-only workflow (no fetching of footage).
 - [ ] Scoped API: create/validate draft, preview, request export, job status, explicit publish; quotas.
 - [ ] Edge response cache keyed by market + data version + time boundary (today every moment page is built per request and sent `no-store`).

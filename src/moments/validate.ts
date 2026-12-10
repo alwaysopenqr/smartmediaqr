@@ -1,5 +1,5 @@
 import { marketById } from "./markets";
-import { LIMITS, type Moment, type Result } from "./types";
+import { ACTION_KEYS, LIMITS, type Moment, type Result } from "./types";
 
 /** Checked before anything is published. A moment that fails is not written. */
 export function validateMoment(m: Moment): string[] {
@@ -41,7 +41,13 @@ export function validateMoment(m: Moment): string[] {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.verifiedOn ?? "")) errors.push(`${where}: verified date must be YYYY-MM-DD`);
     try { new Intl.DateTimeFormat("en-US", { timeZone: r.timeZone }); } catch { errors.push(`${where}: unknown time zone`); }
     if (!r.photo?.palette?.every((c) => /^#[0-9a-f]{3,8}$/i.test(c))) errors.push(`${where}: photo colours must be hex`);
-    for (const [k, v] of Object.entries(r.actions ?? {})) link(v, `${where}: ${k} link`, { demo: true, tel: k === "call" });
+    for (const [k, v] of Object.entries(r.actions ?? {})) {
+      if (!(ACTION_KEYS as readonly string[]).includes(k)) errors.push(`${where}: ${k} is not a known action`);
+      link(v, `${where}: ${k} link`, { demo: true, tel: k === "call" });
+    }
+    for (const v of Object.values(r.actionLabels ?? {})) text(v, 40, `${where}: button text`);
+    text(r.matchLabel, 30, `${where}: match label`, false);
+    text(r.removedNote, 120, `${where}: removed note`, false);
     for (const spans of Object.values(r.hours ?? {})) for (const [o, c] of spans ?? []) {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(o) || !/^([01]\d|2[0-4]):[0-5]\d$/.test(c) || o >= c) errors.push(`${where}: hours ${o} to ${c} are not valid`);
     }
