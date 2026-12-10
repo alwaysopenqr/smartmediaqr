@@ -28,6 +28,9 @@ export const suggestEntry = createServerFn({ method: "POST" }).validator(raw).ha
 export const getReview = createServerFn({ method: "GET" }).handler(() => impl.getReview());
 export const reviewEntry = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.reviewEntry(data));
 export const getResults = createServerFn({ method: "GET" }).validator(raw).handler(({ data }) => impl.getResults(data));
+export const getSharedReport = createServerFn({ method: "GET" }).validator(raw).handler(({ data }) => impl.getSharedReport(data));
+export const createReportLink = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createReportLink(data));
+export const deleteReportLink = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.deleteReportLink(data));
 export const uploadAirings = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.uploadAirings(data));
 export const clearAirings = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.clearAirings(data));
 export const getLive = createServerFn({ method: "GET" }).validator(raw).handler(({ data }) => impl.getLive(data));

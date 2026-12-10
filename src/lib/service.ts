@@ -378,6 +378,41 @@ export class Service {
    */
   async results(campaignId: string, days: number, now = new Date(), zoneInput: unknown = "UTC"): Promise<CampaignResults> {
     await this.liveCampaign(campaignId, false);
+    return this.resultsOf(campaignId, days, now, zoneInput);
+  }
+
+  /** The campaign's read-only report link, if it has one. Any member may see it. */
+  async reportLink(campaignId: string): Promise<{ token: string; createdAt: string } | null> {
+    await this.liveCampaign(campaignId, false);
+    const link = await this.db.reportLinkByCampaign(campaignId);
+    return link ? { token: link.token, createdAt: link.created_at } : null;
+  }
+  /** Turns the report link on. Doing it twice gives the same link. */
+  async createReportLink(campaignId: string): Promise<{ token: string; createdAt: string }> {
+    const campaign = await this.liveCampaign(campaignId, true);
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
+    const link = await this.db.createReportLink({ account_id: campaign.account_id, campaign_id: campaignId, token, created_by: this.session.userId });
+    return { token: link.token, createdAt: link.created_at };
+  }
+  /** Turns the report link off: the old address stops working at once. */
+  async deleteReportLink(campaignId: string): Promise<void> {
+    await this.liveCampaign(campaignId, true);
+    await this.db.deleteReportLink(campaignId);
+  }
+  /**
+   * What a report link shows: the campaign's name and the same numbers the results
+   * screen shows. No sign-in; the link itself is the permission, for this one campaign.
+   */
+  static async sharedReport(db: Db, tally: ResultsGateway | undefined, token: unknown, days: number, now = new Date(), zone: unknown = "UTC"): Promise<{ name: string; results: CampaignResults }> {
+    const link = typeof token === "string" && /^[A-Za-z0-9_-]{24,64}$/.test(token) ? await db.reportLinkByToken(token) : null;
+    const campaign = link ? await db.campaign(link.campaign_id) : null;
+    if (!link || !campaign) throw new NotFoundError("Not found.");
+    const reader = new Service(db, { put: async () => {}, delete: async () => {} }, { userId: "", email: "" }, undefined, tally);
+    return { name: campaign.name, results: await reader.resultsOf(campaign.id, days, now, zone) };
+  }
+
+  private async resultsOf(campaignId: string, days: number, now: Date, zoneInput: unknown): Promise<CampaignResults> {
     const window = (RESULT_WINDOWS as readonly number[]).includes(days) ? days : 28;
     // Days are calendar days in the viewer's zone: the window ends today there and starts at that zone's midnight.
     const zone = safeZone(zoneInput);

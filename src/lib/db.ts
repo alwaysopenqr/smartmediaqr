@@ -19,6 +19,8 @@ export class ConflictError extends Error {}
 /** One per campaign. `write_key` never leaves the server. */
 export interface LiveChannel { id: string; account_id: string; campaign_id: string; read_key: string; write_key: string; created_by: string | null; created_at: string }
 
+export interface ReportLink { id: string; account_id: string; campaign_id: string; token: string; created_by: string | null; created_at: string }
+
 export interface Db {
   liveChannelByCampaign(campaignId: string): Promise<LiveChannel | null>;
   /** Returns the existing channel when the campaign already has one. */
@@ -53,6 +55,11 @@ export interface Db {
   /** Adds airings; one that is already there (same station and time) is skipped. Returns how many were new. */
   addAirings(rows: Pick<AiringRow, "account_id" | "campaign_id" | "station" | "aired_at" | "spot_seconds" | "zone" | "created_by">[]): Promise<number>;
   deleteAirings(campaignId: string): Promise<void>;
+  reportLinkByCampaign(campaignId: string): Promise<ReportLink | null>;
+  reportLinkByToken(token: string): Promise<ReportLink | null>;
+  /** One link per campaign: a second create returns the first. */
+  createReportLink(row: Pick<ReportLink, "account_id" | "campaign_id" | "token" | "created_by">): Promise<ReportLink>;
+  deleteReportLink(campaignId: string): Promise<void>;
   /** The stored answer for a retried request, if this token already made it. */
   apiReplay(tokenId: string, key: string): Promise<{ status: number; body: unknown; fingerprint: string } | null>;
   saveApiReplay(tokenId: string, key: string, fingerprint: string, status: number, body: unknown): Promise<void>;
@@ -205,6 +212,14 @@ export class MemoryDb implements Db {
     return added;
   }
   async deleteAirings(campaignId: string) { this.airingRows = this.airingRows.filter((a) => a.campaign_id !== campaignId); }
+  reportLinks: ReportLink[] = [];
+  async reportLinkByCampaign(campaignId: string) { return this.reportLinks.find((r) => r.campaign_id === campaignId) ?? null; }
+  async reportLinkByToken(token: string) { return this.reportLinks.find((r) => r.token === token) ?? null; }
+  async createReportLink(row: Pick<ReportLink, "account_id" | "campaign_id" | "token" | "created_by">) {
+    const have = await this.reportLinkByCampaign(row.campaign_id); if (have) return have;
+    const made = { ...row, id: crypto.randomUUID(), created_at: this.now() }; this.reportLinks.push(made); return made;
+  }
+  async deleteReportLink(campaignId: string) { this.reportLinks = this.reportLinks.filter((r) => r.campaign_id !== campaignId); }
 
   outcomeRows: Outcome[] = [];
   async recordOutcome(o: Omit<Outcome, "id" | "created_at">) {

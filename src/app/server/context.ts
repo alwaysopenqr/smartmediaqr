@@ -50,18 +50,26 @@ export async function currentSession(): Promise<Session | null> {
   return data.user?.email ? { userId: data.user.id, email: data.user.email } : null;
 }
 
+function database(): Db {
+  if (localMode()) return g.__smqrLocalDb ??= new MemoryDb();
+  return new SupabaseDb(createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } }));
+}
+const tallyGateway = () => (env.SCAN_INTERNAL ? { read: (id: string, since: string) => env.SCAN_INTERNAL!.tally(id, since), minutes: (id: string, since: string) => env.SCAN_INTERNAL!.minutes(id, since) } : undefined);
+
+/** A report link's page: no session. The link's token is checked by the service. */
+export async function sharedReport(token: unknown, days: number, zone: unknown) {
+  if (!hasDatabase() && !localMode()) throw new NoDatabaseError("The database is not connected yet.");
+  return Service.sharedReport(database(), tallyGateway(), token, days, new Date(), zone);
+}
+
 export async function service(): Promise<Service> {
   const session = await currentSession();
   if (!session) throw hasDatabase() || localMode() ? new SignedOutError("Sign in first.") : new NoDatabaseError("The database is not connected yet.");
-  let db: Db;
-  if (localMode()) {
-    db = g.__smqrLocalDb ??= new MemoryDb();
-    (db as MemoryDb).reviewers.add(session.userId); // local dev only: the one local user reviews the index too
-  }
-  else db = new SupabaseDb(createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } }));
+  const db = database();
+  if (localMode()) (db as MemoryDb).reviewers.add(session.userId); // local dev only: the one local user reviews the index too
   const live = httpLiveGateway((req) => (env.SCAN ? env.SCAN.fetch(req) : fetch(req)), env.SCAN_BASE_URL);
   // Counts are read over a private service binding; without it the results screen says they are unavailable.
-  const tally = env.SCAN_INTERNAL ? { read: (id: string, since: string) => env.SCAN_INTERNAL!.tally(id, since), minutes: (id: string, since: string) => env.SCAN_INTERNAL!.minutes(id, since) } : undefined;
+  const tally = tallyGateway();
   return new Service(db, { put: (k, v) => env.CODES.put(k, v), delete: (k) => env.CODES.delete(k) }, session, live, tally);
 }
 

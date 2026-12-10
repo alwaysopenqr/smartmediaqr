@@ -37,8 +37,11 @@ export function readCodeAt(video: string, atSec: number, scratch: string): strin
   const png = join(scratch, `.frame-${process.pid}.png`);
   const r = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-nostdin", "-ss", atSec.toFixed(3), "-i", video, "-frames:v", "1", png]);
   if (r.status !== 0 || !existsSync(png)) return null;
-  try { const img = PNG.sync.read(readFileSync(png)); return decodePixels({ data: new Uint8Array(img.data), width: img.width, height: img.height }); }
-  finally { rmSync(png, { force: true }); }
+  try {
+    const img = PNG.sync.read(readFileSync(png));
+    // A busy picture can make the reader report a "code" with nothing in it. That is not a code on screen.
+    return decodePixels({ data: new Uint8Array(img.data), width: img.width, height: img.height }) || null;
+  } finally { rmSync(png, { force: true }); }
 }
 
 /** The finished file against the source and the plan. Returns what is wrong; empty means it may be handed over. */
