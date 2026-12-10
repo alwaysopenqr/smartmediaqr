@@ -1,0 +1,13 @@
+{
+  // Edge scan Worker. Staging first; production is a hard stop for James.
+  "name": "smartmediaqr-scan-staging",
+  "main": "src/scan-worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "kv_namespaces": [
+    // Create with: bunx wrangler kv namespace create CODES, then paste the id.
+    { "binding": "CODES", "id": "REPLACE_WITH_STAGING_KV_ID" }
+  ],
+  "analytics_engine_datasets": [{ "binding": "SCANS", "dataset": "smartmediaqr_scans_staging" }],
+  "vars": { "SITE_URL": "https://smartmediaqr.com/" }
+}

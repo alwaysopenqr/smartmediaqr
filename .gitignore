@@ -1,0 +1,5 @@
+node_modules
+dist-scan
+exports
+.wrangler
+.dev.vars
