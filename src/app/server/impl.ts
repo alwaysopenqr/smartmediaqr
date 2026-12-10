@@ -4,6 +4,8 @@ import { ForbiddenError, NotFoundError } from "../../lib/service";
 import { EXPORT_KINDS } from "../../qr/export";
 import { buildMatrix } from "../../qr/matrix";
 import { toSvg } from "../../qr/render";
+import { MARKETS } from "../../moments/markets";
+import { cardSpecFor, cardSvg, exportPack, frameSvg } from "../../overlay/pack";
 import { authClient, currentSession, env, hasDatabase, localMode, NoDatabaseError, service, SignedOutError } from "./context";
 
 export type Result<T = null> = { ok: true; data: T } | { ok: false; error: string };
@@ -69,7 +71,14 @@ export const getCampaigns = () => { return read(async () => (await service()).li
 export const getCampaign = (input: unknown) => { const data = obj(input); return read(async () => {
   const s = await service();
   const [view, me] = [await s.campaign(str(data.id)), await s.account()];
-  return { ...view, role: me.role, scanBase: env.SCAN_BASE_URL };
+  const moments = await s.listMoments(str(data.id));
+  return {
+    ...view, role: me.role, scanBase: env.SCAN_BASE_URL, reviewer: await s.isReviewer(),
+    // A moment's two codes are shown with the moment, not as loose placements.
+    placements: view.placements.filter((p) => p.destination?.kind !== "moment"),
+    moments: moments.map((m) => ({ id: m.id, label: m.draft.label, startSec: m.draft.startSec, endSec: m.draft.endSec, action: m.draft.action, status: m.draft.status, version: m.published_version, live: m.published_version > 0 && !!m.published_hash })),
+    description: exportPack(env.SCAN_BASE_URL, moments).description,
+  };
 }); };
 
 export const getPlacement = (input: unknown) => { const data = obj(input); return read(async () => {
@@ -96,3 +105,48 @@ export const saveDestination = (input: unknown) => { const data = obj(input); re
   else throw new InputError("Unknown destination.");
   return null;
 }); };
+
+// ---- Moments ---------------------------------------------------------------
+
+export const createMoment = (input: unknown) => { const data = obj(input); return write(async () => (await (await service()).createMoment(str(data.campaignId), str(data.label))).id); };
+
+export const getMoment = (input: unknown) => { const data = obj(input); return read(async () => {
+  const s = await service();
+  const view = await s.moment(str(data.id));
+  const spec = cardSpecFor(env.SCAN_BASE_URL, view.row);
+  const siblings = await s.listMoments(view.row.campaign_id);
+  const compact = (e: (typeof view.matches)[number]) => ({ id: e.id, market: e.market, name: e.result.name, branch: e.result.branch ?? "", item: e.result.item.name, source: e.result.source, verifiedOn: e.result.verifiedOn, status: e.status, removed: !!e.result.itemRemovedOn, synthetic: !!e.result.synthetic, match: e.result.match });
+  return {
+    account: view.account, campaign: view.campaign, role: (await s.account()).role,
+    id: view.row.id, draft: view.row.draft, version: view.row.published_version, publishedAt: view.row.published_at, state: view.state,
+    problems: view.problems, warnings: view.warnings,
+    matches: view.matches.map(compact), suggestions: view.suggestions.map(compact),
+    markets: MARKETS.map((m) => ({ id: m.id, name: `${m.name}, ${m.region}` })),
+    videoUrl: `${env.SCAN_BASE_URL}/${view.row.video_code}`, descriptionUrl: `${env.SCAN_BASE_URL}/${view.row.description_code}`,
+    card: cardSvg(spec), cardLabel: spec.label, frames: { "16:9": frameSvg(spec, "16:9"), "9:16": frameSvg(spec, "9:16") },
+    pack: exportPack(env.SCAN_BASE_URL, siblings),
+  };
+}); };
+
+export const saveMoment = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).saveMomentDraft(str(data.id), data.draft); return null; }); };
+
+/** Save, then publish what was saved. One button, one request. */
+export const publishMoment = (input: unknown) => { const data = obj(input); return write(async () => {
+  const s = await service();
+  if (data.draft) await s.saveMomentDraft(str(data.id), data.draft);
+  return s.publishMoment(str(data.id));
+}); };
+
+export const previewMoment = (input: unknown) => { const data = obj(input); return write(async () => (await service()).previewMoment(str(data.id), { source: str(data.source), city: str(data.city), at: str(data.at) })); };
+
+export const suggestEntry = (input: unknown) => { return write(async () => (await (await service()).suggestIndexEntry(input)).id); };
+
+export const getReview = () => { return read(async () => {
+  const s = await service();
+  const { account } = await s.account();
+  return { account, ...(await s.reviewQueue()) };
+}); };
+
+export const reviewEntry = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).reviewIndexEntry(str(data.id), str(data.decision), str(data.note)); return null; }); };
+
+export const seedDemo = () => { return write(async () => (await service()).seedDemoIndex()); };

@@ -67,7 +67,7 @@ describe("view", () => {
     const den = view("denver");
     expect(den.kind).toBe("no_match");
     const html = renderMoment(den, { path: "/XLBtv1" });
-    expect(html).toContain("No verified soup dumplings near Denver yet");
+    expect(html).toContain("No verified match for Soup dumplings near Denver yet");
     expect(html).toContain("Try a wider area");
     expect(html).not.toContain("Lantern");
   });

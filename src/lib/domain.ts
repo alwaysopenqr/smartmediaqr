@@ -3,7 +3,9 @@ import type { MediaProfile } from "../qr/matrix";
 /** What a placement, a campaign's evergreen or an account's default can point to. */
 export type Destination =
   | { kind: "url"; url: string }
-  | { kind: "page"; html: string };
+  | { kind: "page"; html: string }
+  /** One entry (the on-video QR or the description link) of a moment. Set only by the moment service. */
+  | { kind: "moment"; momentId: string; entry: "video" | "description" };
 
 export type Role = "owner" | "editor" | "viewer";
 export interface Account { id: string; name: string; kind: "advertiser" | "agency"; default_destination: Destination | null }

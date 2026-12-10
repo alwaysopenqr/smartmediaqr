@@ -1,5 +1,14 @@
 import type { MediaProfile } from "../qr/matrix";
-import { CodeTakenError, type Db } from "./db";
+import { FIXTURES } from "../../fixtures";
+import type { EdgeGeo } from "../moments/markets";
+import { renderMoment } from "../moments/render";
+import type { Moment } from "../moments/types";
+import { buildView } from "../moments/view";
+import { CodeTakenError, ConflictError, type Db } from "./db";
+import {
+  assembleMoment, cleanDraft, cleanIndexInput, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
+  type IndexEntry, type MomentRow,
+} from "./moment-domain";
 import {
   cleanDetails, generateCode, InputError, parseDestination, resolveDestination,
   type Account, type Campaign, type Destination, type Placement, type Role, type StoredDestination,
@@ -86,6 +95,8 @@ export class Service {
   async setPlacementDestination(id: string, input: unknown): Promise<void> {
     const { placement, campaign, account } = await this.placement(id);
     await this.can(account.id, true);
+    // A moment's code belongs to that moment for good: it is never pointed anywhere else.
+    if (placement.destination?.kind === "moment") throw new InputError("This code belongs to a moment. Change the moment instead.");
     const destination = parseDestination(input);
     await this.db.setPlacementDestination(id, destination);
     await this.publish({ ...placement, destination }, campaign, account);
@@ -113,6 +124,158 @@ export class Service {
       const c = campaigns.get(p.campaign_id)!;
       if (!p.destination && !c.evergreen_destination) await this.publish(p, c, next);
     }
+  }
+
+  // ---- Moments -----------------------------------------------------------
+
+  private async momentRow(id: string, write: boolean): Promise<{ row: MomentRow; account: Account }> {
+    const row = /^[0-9a-f-]{36}$/.test(id) ? await this.db.moment(id) : null;
+    if (!row) throw new NotFoundError("Not found.");
+    return { row, account: await this.can(row.account_id, write) };
+  }
+
+  async listMoments(campaignId: string): Promise<MomentRow[]> {
+    const campaign = await this.db.campaign(campaignId);
+    if (!campaign) throw new NotFoundError("Not found.");
+    await this.can(campaign.account_id, false);
+    return this.db.momentsByCampaign(campaignId);
+  }
+
+  /**
+   * A moment and its two entries. Each entry is a placement with its own
+   * permanent code, published at once; until the moment's first publish a
+   * scan of either code gets the default page.
+   */
+  async createMoment(campaignId: string, labelInput: string): Promise<MomentRow> {
+    const campaign = await this.db.campaign(campaignId);
+    if (!campaign) throw new NotFoundError("Not found.");
+    const account = await this.can(campaign.account_id, true);
+    const label = requireName(labelInput).slice(0, 80);
+    const id = crypto.randomUUID();
+    const entry = async (kind: "video" | "description") => {
+      const base = {
+        campaign_id: campaign.id, account_id: account.id, media: kind === "video" ? ("tv" as const) : ("other" as const),
+        name: `${label} · ${kind === "video" ? "on-video code" : "description link"}`.slice(0, 160),
+        details: { entry: kind }, destination: { kind: "moment" as const, momentId: id, entry: kind },
+      };
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const placement = await this.db.createPlacement({ ...base, code: generateCode(attempt < 5 ? 6 : 8) });
+          await this.publish(placement, campaign, account);
+          return placement;
+        } catch (e) { if (!(e instanceof CodeTakenError) || attempt >= 9) throw e; }
+      }
+    };
+    const [video, description] = [await entry("video"), await entry("description")];
+    return this.db.createMoment({
+      id, account_id: account.id, campaign_id: campaign.id, draft: newDraft(label, campaign.name.slice(0, 80)),
+      video_placement_id: video.id, video_code: video.code, description_placement_id: description.id, description_code: description.code,
+    });
+  }
+
+  /** Saves the draft only. Scans keep getting the published snapshot. */
+  async saveMomentDraft(id: string, input: unknown): Promise<void> {
+    const { row } = await this.momentRow(id, true);
+    await this.db.saveMomentDraft(id, cleanDraft(input, row.draft));
+  }
+
+  private async candidate(row: MomentRow): Promise<{ moment: Moment; hash: string; index: IndexEntry[] }> {
+    const index = await this.db.approvedIndex();
+    const moment = assembleMoment(row, row.draft, index, row.published_version + 1);
+    return { moment, hash: await momentHash(moment), index };
+  }
+
+  async moment(id: string) {
+    const { row, account } = await this.momentRow(id, false);
+    const campaign = (await this.db.campaign(row.campaign_id))!;
+    const { moment, hash, index } = await this.candidate(row);
+    const mine = (await this.db.indexByAccount(account.id)).filter((e) => e.status !== "approved" && matchesSubject(row.draft.subject, e));
+    return {
+      account, campaign, row, candidate: moment,
+      matches: index.filter((e) => matchesSubject(row.draft.subject, e)),
+      suggestions: mine,
+      problems: publishProblems(moment), warnings: publishWarnings(moment),
+      state: (row.published_version === 0 ? "draft" : hash === row.published_hash ? "published" : "changed") as "draft" | "published" | "changed",
+    };
+  }
+
+  /**
+   * Publish: authenticated, checked, and idempotent. The same content
+   * published twice changes nothing and keeps its version. The snapshot is
+   * written to the scan store before its hash is recorded, so a failed write
+   * is retried by the next publish instead of being mistaken for done.
+   */
+  async publishMoment(id: string): Promise<{ version: number; changed: boolean }> {
+    const { row } = await this.momentRow(id, true);
+    const { moment, hash } = await this.candidate(row);
+    const problems = publishProblems(moment);
+    if (problems.length) throw new InputError(problems.join(" "));
+    if (row.published_hash === hash) return { version: row.published_version, changed: false };
+    try { await this.db.recordMomentPublication(id, row.published_version, moment, this.session.userId); } catch (e) {
+      if (e instanceof ConflictError) throw new InputError("Someone else just published this moment. Reload to see their version.");
+      throw e;
+    }
+    await this.codes.put(`m:${id}`, JSON.stringify(moment));
+    await this.db.confirmMomentPublication(id, moment.version, hash);
+    return { version: moment.version, changed: true };
+  }
+
+  /** The page for a city and time, built by the same code the scan Worker runs, from the draft or from what is live. */
+  async previewMoment(id: string, input: { source?: string; city?: string; at?: string }): Promise<{ html: string; kind: string; same: boolean | null }> {
+    const { row } = await this.momentRow(id, false);
+    const { moment } = await this.candidate(row);
+    const at = input.at && !Number.isNaN(Date.parse(input.at)) ? new Date(input.at) : new Date();
+    const who = { chosenCity: /^[a-z-]{2,30}$/.test(input.city ?? "") ? input.city : null, geo: {} as EdgeGeo, at };
+    // Links inside a preview go nowhere: the frame is sandboxed and the path is a placeholder.
+    const page = (m: Moment) => { const view = buildView(m, who); return { kind: view.kind, html: renderMoment(view, { path: `/${row.video_code}` }) }; };
+    const draft = page(moment);
+    const live = row.published ? page(row.published) : null;
+    const shown = input.source === "published" && live ? live : draft;
+    return { ...shown, same: live ? live.html === draft.html : null };
+  }
+
+  // ---- The reviewed index -------------------------------------------------
+
+  /** A creator's suggestion. It is pending and appears on no page until a reviewer approves it. */
+  async suggestIndexEntry(input: unknown): Promise<IndexEntry> {
+    const { account } = await this.account();
+    await this.can(account.id, true);
+    return this.db.createIndexEntry({ ...cleanIndexInput(input), status: "pending", account_id: account.id, submitted_by: this.session.userId });
+  }
+
+  private async reviewer(): Promise<void> {
+    if (!(await this.db.isReviewer(this.session.userId))) throw new NotFoundError("Not found.");
+  }
+  async isReviewer(): Promise<boolean> { return this.db.isReviewer(this.session.userId); }
+
+  async reviewQueue(): Promise<{ pending: IndexEntry[]; approved: IndexEntry[] }> {
+    await this.reviewer();
+    return { pending: await this.db.indexByStatus("pending"), approved: await this.db.approvedIndex() };
+  }
+
+  async reviewIndexEntry(id: string, decision: string, note?: string): Promise<void> {
+    await this.reviewer();
+    if (decision !== "approved" && decision !== "rejected" && decision !== "pending") throw new InputError("Approve or reject.");
+    if (!(await this.db.indexEntry(id))) throw new NotFoundError("Not found.");
+    await this.db.reviewIndexEntry(id, decision, this.session.userId, note?.trim().slice(0, 300) || null);
+  }
+
+  /** Loads the three demo fixtures into the index as approved, labelled samples. Skips what is already there. */
+  async seedDemoIndex(): Promise<number> {
+    await this.reviewer();
+    const have = new Set((await this.db.approvedIndex()).map((e) => `${e.subject}|${e.market}|${e.result.name}|${e.result.item.name}`));
+    let added = 0;
+    for (const { moment } of Object.values(FIXTURES)) {
+      const rows = [...Object.entries(moment.markets).flatMap(([market, rs]) => rs.map((result) => ({ market: market as string | null, result }))), ...(moment.results ?? []).map((result) => ({ market: null, result }))];
+      for (const { market, result } of rows) {
+        const key = `${moment.subject.canonical}|${market}|${result.name}|${result.item.name}`;
+        if (have.has(key)) continue;
+        have.add(key);
+        await this.db.createIndexEntry({ subject: moment.subject.canonical, aliases: moment.subject.aliases, market, result: { ...result, synthetic: true }, status: "approved", account_id: null, submitted_by: this.session.userId });
+        added++;
+      }
+    }
+    return added;
   }
 
   private async publish(p: Placement, c: Campaign, a: Account): Promise<void> {

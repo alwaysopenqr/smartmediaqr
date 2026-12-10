@@ -1,6 +1,10 @@
 import type { Account, Campaign, Destination, Placement, Role } from "./domain";
+import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
+import type { Moment } from "../moments/types";
 
 export class CodeTakenError extends Error {}
+/** Someone else published first. Reload and try again. */
+export class ConflictError extends Error {}
 
 /** Everything the app needs from the database. Supabase in the Worker, memory in tests and local dev. */
 export interface Db {
@@ -15,9 +19,25 @@ export interface Db {
   placementsByAccount(accountId: string): Promise<Placement[]>;
   placement(id: string): Promise<Placement | null>;
   /** Throws CodeTakenError when the code exists. */
-  createPlacement(p: Pick<Placement, "campaign_id" | "account_id" | "name" | "media" | "details" | "code">): Promise<Placement>;
+  createPlacement(p: Pick<Placement, "campaign_id" | "account_id" | "name" | "media" | "details" | "code"> & { destination?: Destination | null }): Promise<Placement>;
   setPlacementDestination(id: string, d: Destination | null): Promise<void>;
   recordPublication(placementId: string, version: number, source: string, d: Destination | null, by: string): Promise<void>;
+
+  isReviewer(userId: string): Promise<boolean>;
+  createMoment(m: Pick<MomentRow, "id" | "account_id" | "campaign_id" | "draft" | "video_placement_id" | "video_code" | "description_placement_id" | "description_code">): Promise<MomentRow>;
+  moment(id: string): Promise<MomentRow | null>;
+  momentsByCampaign(campaignId: string): Promise<MomentRow[]>;
+  saveMomentDraft(id: string, draft: MomentDraft): Promise<void>;
+  /** Stores the snapshot as version expected + 1 with no hash yet. Throws ConflictError when the version moved. */
+  recordMomentPublication(id: string, expectedVersion: number, snapshot: Moment, by: string): Promise<void>;
+  /** Called once the scan store holds that version. */
+  confirmMomentPublication(id: string, version: number, hash: string): Promise<void>;
+  createIndexEntry(e: Pick<IndexEntry, "subject" | "aliases" | "market" | "result" | "status" | "account_id" | "submitted_by">): Promise<IndexEntry>;
+  indexEntry(id: string): Promise<IndexEntry | null>;
+  approvedIndex(): Promise<IndexEntry[]>;
+  indexByStatus(status: ReviewStatus): Promise<IndexEntry[]>;
+  indexByAccount(accountId: string): Promise<IndexEntry[]>;
+  reviewIndexEntry(id: string, status: ReviewStatus, by: string, note: string | null): Promise<void>;
 }
 
 export class MemoryDb implements Db {
@@ -53,9 +73,9 @@ export class MemoryDb implements Db {
   async placementsByCampaign(campaignId: string) { return this.placementRows.filter((p) => p.campaign_id === campaignId); }
   async placementsByAccount(accountId: string) { return this.placementRows.filter((p) => p.account_id === accountId); }
   async placement(id: string) { return this.placementRows.find((p) => p.id === id) ?? null; }
-  async createPlacement(p: Pick<Placement, "campaign_id" | "account_id" | "name" | "media" | "details" | "code">) {
+  async createPlacement(p: Pick<Placement, "campaign_id" | "account_id" | "name" | "media" | "details" | "code"> & { destination?: Destination | null }) {
     if (this.placementRows.some((x) => x.code === p.code)) throw new CodeTakenError(p.code);
-    const row: Placement = { ...p, id: crypto.randomUUID(), destination: null, published_version: 0, published_at: null, created_at: this.now() };
+    const row: Placement = { ...p, id: crypto.randomUUID(), destination: p.destination ?? null, published_version: 0, published_at: null, created_at: this.now() };
     this.placementRows.push(row);
     return row;
   }
@@ -65,5 +85,43 @@ export class MemoryDb implements Db {
     p.published_version = version;
     p.published_at = this.now();
     this.publications.push({ placement_id: placementId, version, source, destination: d, by });
+  }
+
+  reviewers = new Set<string>();
+  momentRows: MomentRow[] = [];
+  indexRows: IndexEntry[] = [];
+  momentPublications: { moment_id: string; version: number; by: string }[] = [];
+  async isReviewer(userId: string) { return this.reviewers.has(userId); }
+  async createMoment(m: Pick<MomentRow, "id" | "account_id" | "campaign_id" | "draft" | "video_placement_id" | "video_code" | "description_placement_id" | "description_code">) {
+    const at = this.now();
+    const row: MomentRow = { ...m, published: null, published_version: 0, published_hash: null, published_at: null, created_at: at, updated_at: at };
+    this.momentRows.push(row);
+    return structuredClone(row);
+  }
+  async moment(id: string) { const r = this.momentRows.find((m) => m.id === id); return r ? structuredClone(r) : null; }
+  async momentsByCampaign(campaignId: string) { return structuredClone(this.momentRows.filter((m) => m.campaign_id === campaignId)); }
+  async saveMomentDraft(id: string, draft: MomentDraft) { const r = this.momentRows.find((m) => m.id === id)!; r.draft = structuredClone(draft); r.updated_at = this.now(); }
+  async recordMomentPublication(id: string, expectedVersion: number, snapshot: Moment, by: string) {
+    const r = this.momentRows.find((m) => m.id === id)!;
+    if (r.published_version !== expectedVersion) throw new ConflictError("version moved");
+    r.published = structuredClone(snapshot); r.published_version = expectedVersion + 1; r.published_hash = null; r.published_at = this.now();
+    this.momentPublications.push({ moment_id: id, version: r.published_version, by });
+  }
+  async confirmMomentPublication(id: string, version: number, hash: string) {
+    const r = this.momentRows.find((m) => m.id === id)!;
+    if (r.published_version === version) r.published_hash = hash;
+  }
+  async createIndexEntry(e: Pick<IndexEntry, "subject" | "aliases" | "market" | "result" | "status" | "account_id" | "submitted_by">) {
+    const row: IndexEntry = { ...structuredClone(e), id: crypto.randomUUID(), reviewed_by: null, reviewed_at: null, review_note: null, created_at: this.now() };
+    this.indexRows.push(row);
+    return structuredClone(row);
+  }
+  async indexEntry(id: string) { const r = this.indexRows.find((e) => e.id === id); return r ? structuredClone(r) : null; }
+  async approvedIndex() { return structuredClone(this.indexRows.filter((e) => e.status === "approved")); }
+  async indexByStatus(status: ReviewStatus) { return structuredClone(this.indexRows.filter((e) => e.status === status)); }
+  async indexByAccount(accountId: string) { return structuredClone(this.indexRows.filter((e) => e.account_id === accountId)); }
+  async reviewIndexEntry(id: string, status: ReviewStatus, by: string, note: string | null) {
+    const r = this.indexRows.find((e) => e.id === id)!;
+    r.status = status; r.reviewed_by = by; r.reviewed_at = this.now(); r.review_note = note;
   }
 }

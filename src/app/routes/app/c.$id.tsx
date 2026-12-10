@@ -1,17 +1,18 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { MEDIA_FIELDS, MEDIA_LABEL } from "../../../lib/domain";
 import type { MediaProfile } from "../../../qr/matrix";
 import { DestinationEditor, ErrorLine, Shell, SourceChip, describeDestination, useAction } from "../../components/ui";
-import { createPlacement, getCampaign } from "../../server/fns";
+import { stamp } from "../../../lib/moment-domain";
+import { createMoment, createPlacement, getCampaign } from "../../server/fns";
 
 export const Route = createFileRoute("/app/c/$id")({ loader: ({ params }) => getCampaign({ data: { id: params.id } }), component: CampaignPage });
 
 const MEDIA: MediaProfile[] = ["tv", "print", "ooh", "other"];
 
 function CampaignPage() {
-  const { account, campaign, placements, role } = Route.useLoaderData();
+  const { account, campaign, placements, role, moments, reviewer, description } = Route.useLoaderData();
   const canEdit = role !== "viewer";
   return (
     <Shell account={account.name} crumbs={[{ label: "Campaigns", to: "/app" }, { label: campaign.name }]}>
@@ -19,6 +20,31 @@ function CampaignPage() {
       <h1 className="mt-2 text-[30px] font-semibold tracking-tight">{campaign.name}</h1>
 
       <section className="mt-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 className="text-[17px] font-semibold">Moments</h2>
+          {reviewer && <Link to="/app/review" className="text-[13px] text-mute underline-offset-4 hover:text-white hover:underline">Index review</Link>}
+        </div>
+        <p className="mt-1 text-[14px] text-mute">A moment is one point in a video and the useful next step it leads to. Each gets an on-video code and a description link.</p>
+        {moments.length > 0 && (
+          <ul className="mt-3 grid gap-2">
+            {moments.map((m) => (
+              <li key={m.id}>
+                <Link to="/app/m/$id" params={{ id: m.id }} className="panel flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4 transition hover:border-mute">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[16px] font-semibold">{m.label}</span>
+                    <span className="mt-0.5 block text-[13px] text-mute">{stamp(m.startSec)} to {stamp(m.endSec)}</span>
+                  </span>
+                  <span className="chip">{m.status !== "active" && m.version > 0 ? m.status : m.live ? `Published · v${m.version}` : "Draft"}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {canEdit && <NewMoment campaignId={campaign.id} />}
+        {moments.length > 1 && <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-line bg-ink p-3 text-[12px] text-mute" aria-label="Description lines for every moment">{description}</pre>}
+      </section>
+
+      <section className="mt-10">
         <h2 className="text-[17px] font-semibold">Placements</h2>
         {placements.length === 0 ? (
           <p className="mt-2 text-[15px] text-mute">No placements yet. Add the first one below: it gets its own code the moment you create it.</p>
@@ -50,6 +76,21 @@ function CampaignPage() {
         <DestinationEditor scope="campaign" id={campaign.id} current={campaign.evergreen_destination} clearLabel="Remove the evergreen" canEdit={canEdit} />
       </section>
     </Shell>
+  );
+}
+
+function NewMoment({ campaignId }: { campaignId: string }) {
+  const create = useServerFn(createMoment);
+  const action = useAction<string>();
+  const navigate = useNavigate();
+  const [label, setLabel] = useState("");
+  return (
+    <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); void action.run(() => create({ data: { campaignId, label } }), (id) => navigate({ to: "/app/m/$id", params: { id } })); }}>
+      <label className="sr-only" htmlFor="moment-label">New moment label</label>
+      <input id="moment-label" className="field" maxLength={80} placeholder="Soup dumplings near you" value={label} onChange={(e) => setLabel(e.target.value)} />
+      <button className="btn shrink-0" disabled={action.busy || !label.trim()}>{action.busy ? "Creating…" : "Add a moment"}</button>
+      <ErrorLine error={action.error} />
+    </form>
   );
 }
 

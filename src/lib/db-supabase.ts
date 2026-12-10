@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CodeTakenError, type Db } from "./db";
+import { CodeTakenError, ConflictError, type Db } from "./db";
+import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
+import type { Moment } from "../moments/types";
 import type { Account, Campaign, Destination, Placement, Role } from "./domain";
 
 function ok<T>(res: { data: T | null; error: { message: string; code?: string } | null }): T {
@@ -43,7 +45,7 @@ export class SupabaseDb implements Db {
   async placement(id: string) {
     return ok(await this.sb.from("placements").select("*").eq("id", id).maybeSingle()) as Placement | null;
   }
-  async createPlacement(p: Pick<Placement, "campaign_id" | "account_id" | "name" | "media" | "details" | "code">) {
+  async createPlacement(p: Pick<Placement, "campaign_id" | "account_id" | "name" | "media" | "details" | "code"> & { destination?: Destination | null }) {
     const res = await this.sb.from("placements").insert(p).select("*").single();
     if (res.error?.code === "23505") throw new CodeTakenError(p.code);
     return ok(res) as Placement;
@@ -53,5 +55,45 @@ export class SupabaseDb implements Db {
   }
   async recordPublication(placementId: string, version: number, source: string, d: Destination | null, by: string) {
     ok(await this.sb.rpc("record_publication", { p_placement_id: placementId, p_version: version, p_source: source, p_destination: d, p_by: by }));
+  }
+
+  async isReviewer(userId: string) {
+    return !!ok(await this.sb.from("platform_reviewers").select("user_id").eq("user_id", userId).maybeSingle());
+  }
+  async createMoment(m: Pick<MomentRow, "id" | "account_id" | "campaign_id" | "draft" | "video_placement_id" | "video_code" | "description_placement_id" | "description_code">) {
+    return ok(await this.sb.from("moments").insert(m).select("*").single()) as MomentRow;
+  }
+  async moment(id: string) {
+    return ok(await this.sb.from("moments").select("*").eq("id", id).maybeSingle()) as MomentRow | null;
+  }
+  async momentsByCampaign(campaignId: string) {
+    return ok(await this.sb.from("moments").select("*").eq("campaign_id", campaignId).order("created_at")) as MomentRow[];
+  }
+  async saveMomentDraft(id: string, draft: MomentDraft) {
+    ok(await this.sb.from("moments").update({ draft, updated_at: new Date().toISOString() }).eq("id", id).select("id"));
+  }
+  async recordMomentPublication(id: string, expectedVersion: number, snapshot: Moment, by: string) {
+    const res = await this.sb.rpc("record_moment_publication", { p_moment_id: id, p_expected_version: expectedVersion, p_snapshot: snapshot, p_by: by });
+    if (res.error?.message.includes("version_conflict")) throw new ConflictError("version moved");
+    ok(res);
+  }
+  async confirmMomentPublication(id: string, version: number, hash: string) {
+    ok(await this.sb.from("moments").update({ published_hash: hash }).eq("id", id).eq("published_version", version).select("id"));
+  }
+  async createIndexEntry(e: Pick<IndexEntry, "subject" | "aliases" | "market" | "result" | "status" | "account_id" | "submitted_by">) {
+    return ok(await this.sb.from("index_entries").insert(e).select("*").single()) as IndexEntry;
+  }
+  async indexEntry(id: string) {
+    return ok(await this.sb.from("index_entries").select("*").eq("id", id).maybeSingle()) as IndexEntry | null;
+  }
+  async approvedIndex() { return this.indexByStatus("approved"); }
+  async indexByStatus(status: ReviewStatus) {
+    return ok(await this.sb.from("index_entries").select("*").eq("status", status).order("created_at").limit(2000)) as IndexEntry[];
+  }
+  async indexByAccount(accountId: string) {
+    return ok(await this.sb.from("index_entries").select("*").eq("account_id", accountId).order("created_at").limit(500)) as IndexEntry[];
+  }
+  async reviewIndexEntry(id: string, status: ReviewStatus, by: string, note: string | null) {
+    ok(await this.sb.from("index_entries").update({ status, reviewed_by: by, reviewed_at: new Date().toISOString(), review_note: note }).eq("id", id).select("id"));
   }
 }
