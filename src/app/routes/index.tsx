@@ -45,7 +45,7 @@ function SignIn() {
         {!home.database ? (
           <p className="mt-3 text-[15px] text-mute">Sign-in opens as soon as this staging site's database is connected.</p>
         ) : state === "sent" ? (
-          <p role="status" className="mt-3 text-[15px] leading-relaxed text-mute">Check <span className="text-white">{email}</span> for a sign-in link. It works once and opens your dashboard.</p>
+          <p role="status" className="mt-3 text-[15px] leading-relaxed text-mute">Check <span className="text-white">{email}</span> for a sign-in link. It works once and opens your dashboard. <button type="button" className="underline" onClick={() => setState("idle")}>Use a different email</button></p>
         ) : (
           <>
             <form onSubmit={submit} className="mt-5">
@@ -55,7 +55,7 @@ function SignIn() {
             </form>
             {home.google && <button className="btn-quiet mt-3 w-full" onClick={withGoogle}>Continue with Google</button>}
             <ErrorLine error={error} />
-            <p className="mt-5 text-[13px] text-mute">No password. New here? The same link creates your account.</p>
+            <p className="mt-5 text-[13px] text-mute">No password and no sign-up form. Your first sign-in sets up your account.</p>
           </>
         )}
       </section>

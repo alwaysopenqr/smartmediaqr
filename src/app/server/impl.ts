@@ -22,7 +22,7 @@ async function read<T>(fn: () => Promise<T>): Promise<T> {
 async function write<T>(fn: () => Promise<T>): Promise<Result<T>> {
   try { return { ok: true, data: await fn() }; } catch (e) {
     if (e instanceof InputError || e instanceof ForbiddenError || e instanceof NotFoundError) return { ok: false, error: e.message };
-    if (e instanceof SignedOutError) return { ok: false, error: "You are signed out. Reload the page and sign in." };
+    if (e instanceof SignedOutError) return { ok: false, error: "You are signed out." };
     // Unexpected: keep the kind of failure in the Worker's log (never the input) so it can be found.
     console.error("write failed", e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 300) : "unknown");
     throw e;
