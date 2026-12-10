@@ -28,9 +28,16 @@ describe("one-step start", () => {
   it("creates nothing for a bad address or media", async () => {
     const w = world(), james = w.as("james");
     await james.account();
-    for (const bad of [{ url: "", media: "print" }, { url: "http://example.com", media: "print" }, { url: "https://localhost/x", media: "print" }, { url: "https://example.com", media: "radio" }]) await expect(james.quickStart(bad)).rejects.toThrow();
+    for (const bad of [{ url: "", media: "print" }, { url: "ftp://example.com", media: "print" }, { url: "https://localhost/x", media: "print" }, { url: "https://example.com", media: "radio" }]) await expect(james.quickStart(bad)).rejects.toThrow();
     expect((await james.listCampaigns()).campaigns.length).toBe(0);
     expect(w.kv.size).toBe(0);
+  });
+  it("forgives how an address is typed", async () => {
+    const w = world(), james = w.as("james");
+    const { placementId } = await james.quickStart({ url: "  HTTP://Example.com/menu ", media: "tv" });
+    expect((await james.placement(placementId)).live).toEqual({ source: "placement", destination: { kind: "url", url: "https://example.com/menu" } });
+    await expect(james.quickStart({ url: "Storefrontqr", media: "print" })).rejects.toThrow("Add the full address, like storefrontqr.com.");
+    await expect(james.quickStart({ url: "   ", media: "print" })).rejects.toThrow("Type where a scan should go, like yourbusiness.com.");
   });
   it("keeps accounts apart", async () => {
     const w = world();

@@ -52,7 +52,7 @@ export function verifyOutput(source: SourceProbe, plan: RenderPlan, output: stri
   if (source.fps && Math.abs(out.fps - source.fps) > 0.01) wrong.push(`frame rate is ${out.fps.toFixed(3)}, source is ${source.fps.toFixed(3)}`);
   for (const c of plan.checks) {
     const got = readCodeAt(output, c.atSec, scratch);
-    if (got !== c.expect) wrong.push(c.expect ? `at ${c.atSec.toFixed(1)} s the code does not read as ${c.expect} (read ${JSON.stringify(got)})` : `at ${c.atSec.toFixed(1)} s a code is on screen outside every moment`);
+    if (got !== c.expect) wrong.push(c.expect ? `at ${c.atSec.toFixed(1)} s the code does not read as ${c.expect} (read ${JSON.stringify(got)})` : `at ${c.atSec.toFixed(1)} s a code is on screen outside every moment (read ${JSON.stringify(got)})`);
   }
   return wrong;
 }

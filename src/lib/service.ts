@@ -157,7 +157,11 @@ export class Service {
    */
   async quickStart(input: unknown): Promise<{ placementId: string; campaignId: string }> {
     const d = (input ?? {}) as Record<string, unknown>;
-    const url = parseExternalUrl(typeof d.url === "string" ? d.url : "");
+    // People type addresses loosely. An http:// address is stored as https://, and a bare word gets a plain hint.
+    const typed = (typeof d.url === "string" ? d.url : "").trim().replace(/^http:\/\//i, "https://");
+    if (!typed) throw new InputError("Type where a scan should go, like yourbusiness.com.");
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(typed) && !typed.split(/[/?#]/)[0]!.includes(".")) throw new InputError(`Add the full address, like ${typed.split(/[\s/?#]/)[0]!.toLowerCase().slice(0, 40) || "yourbusiness"}.com.`);
+    const url = parseExternalUrl(typed);
     const media = requireMedia(typeof d.media === "string" ? d.media : "");
     const { account } = await this.account();
     await this.can(account.id, true);
