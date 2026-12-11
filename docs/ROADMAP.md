@@ -94,4 +94,5 @@ contacting creators or merchants, anything in StorefrontQR.
 - `?at=` and `?geo=` simulation works only where the Worker sets `SIMULATE=on` (staging).
 - The approved outlined QR frame asset is not in this repo; exports use the plain QR.
 - [x] Landing pages, first two of eight: Offer/coupon and Call now. One model, one renderer for the editor preview and the scan (tests compare them byte for byte); warnings never block publish; an offer's last day moves the code to the evergreen. Hosted staging check done in a headless browser.
-- [ ] Landing pages still to do: Book, Lead form, Watch video, App download, Event, Shop; photo upload (pages take a photo by web address for now); tap and redeem logging; pages as an evergreen or account default; real-phone check and 96+ grading with a real photo.
+- [x] Landing pages, five more: Book, Event, Shop, Video, App, each with its own look. An event is written in its own time zone and its code moves on four hours after it starts. Hosted staging check done in a headless browser.
+- [ ] Landing pages still to do: Lead form (stores people's contact details: needs a table, a retention rule and the owner's yes); photo upload (pages take a photo by web address for now); tap and redeem logging; pages as an evergreen or account default; real-phone check and 96+ grading with real photos.

@@ -25,6 +25,7 @@ img{display:block;width:100%;height:100%;object-fit:cover}h1,p{margin:0}a{color:
 
 // Share sheet where the phone has one, else copy the link. Dates become the visitor's own.
 const SCRIPT = `<script>(function(){var b=document.getElementById("share");if(b)b.addEventListener("click",function(){var u=location.href.split("?")[0];if(navigator.share){navigator.share({title:document.title,url:u}).catch(function(){})}else if(navigator.clipboard){navigator.clipboard.writeText(u).then(function(){b.textContent="Link copied"})}});
+var os=/iPhone|iPad|iPod/.test(navigator.userAgent)?"ios":/Android/.test(navigator.userAgent)?"android":"",st=document.querySelectorAll("[data-os]");if(os&&st.length>1)[].forEach.call(st,function(x){if(x.getAttribute("data-os")!==os)x.style.display="none"});
 [].forEach.call(document.querySelectorAll("time[datetime]"),function(t){var d=new Date(t.getAttribute("datetime"));if(!isNaN(d))t.textContent=d.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})})})();</script>`;
 
 const share = `<button id="share" class="btn quiet" type="button">Save or share this</button>`;
@@ -82,12 +83,119 @@ ${p.photoUrl ? `<div class="hero">${photo(p)}</div>` : ""}<div class="bar"></div
   return { css, body };
 }
 
-const LOOKS = { offer, call } as const;
+const SANS = `ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
+const SERIF = `"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif`;
+const main = (p: PageModel, cls = "btn") => (p.actionUrl ? `<a class="${cls}" href="${esc(p.actionUrl)}" rel="noopener">${esc(p.actionLabel ?? "Continue")}</a>` : "");
+const dock = (inner: string) => (inner ? `<div class="dock">${inner}</div>` : "");
+const DOCK = (bg: string) => `.dock{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(0deg,${bg} 62%,transparent)}.dock .btn{max-width:448px;margin:0 auto;min-height:60px;font-size:19px}`;
+
+/** Book or reserve: the photo fills the first screen with the invitation set on it, details on linen below. */
+function book(p: PageModel): { css: string; body: string } {
+  const css = `body{background:#f6f3ec;color:#20231f;font-family:${SANS};padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.hero{position:relative;min-height:min(74vh,560px);display:flex;flex-direction:column;justify-content:flex-end;padding:28px 22px;color:#fff;background:linear-gradient(165deg,var(--a),#20231f 85%);overflow:hidden}
+.hero img{position:absolute;inset:0}.hero:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(15,17,14,.86) 0,rgba(15,17,14,.25) 52%,rgba(15,17,14,.38) 100%)}
+.hero>*{position:relative;z-index:1}.hero img{z-index:0}.who{font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+.who:after{content:"";display:block;width:36px;height:2px;margin-top:12px;background:#fff;opacity:.8}
+h1{margin-top:14px;font-family:${SERIF};font-weight:500;font-size:clamp(36px,10.6vw,50px);line-height:1.02;letter-spacing:-.01em;text-wrap:balance}
+main{padding:26px 22px 30px}.body{font-size:17px;color:#4b4f47}.body p+p{margin-top:.8em}
+.facts{margin:22px 0 0;padding:0;list-style:none;border-top:1px solid #dcd6c8}.facts li{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #dcd6c8;font-size:16px}
+.facts span{color:#6d7066}.facts a,.facts b{font-weight:600;text-align:right;text-decoration:none}.acts{display:grid;gap:10px;margin-top:22px}${DOCK("#f6f3ec")}`;
+  const facts = [p.hours ? `<li><span>Open</span><b>${esc(p.hours)}</b></li>` : "", p.phone ? `<li><span>Or call</span><a href="tel:${esc(p.phone)}">${esc(displayPhone(p.phone))}</a></li>` : ""].join("");
+  const body = `<div class="wrap"><header class="hero">${photo(p)}<p class="who">${esc(p.business)}</p><h1>${esc(p.headline)}</h1></header>
+<main>${p.body ? `<div class="body">${para(p.body)}</div>` : ""}${facts ? `<ul class="facts">${facts}</ul>` : ""}
+<div class="acts">${link(p)}${share}</div></main></div>${dock(main(p))}`;
+  return { css, body };
+}
+
+/** The event's own time and place, written out: the same words on every phone, whatever zone it is in. */
+export function eventWhen(iso: string, zone: string): { month: string; day: string; line: string } {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  const time = `${parts.hour}${parts.minute === "00" ? "" : `:${parts.minute}`} ${parts.dayPeriod}`;
+  return { month: parts.month!, day: parts.day!, line: `${parts.weekday}, ${time}` };
+}
+
+/** Event or tickets: a gig poster. The date is the loudest thing on the page. */
+function event(p: PageModel): { css: string; body: string } {
+  const when = p.starts ? eventWhen(p.starts, p.zone ?? "UTC") : null;
+  const where = [p.venue, p.address].filter(Boolean).join(", ");
+  const css = `body{background:#111;color:#f5f1e8;font-family:${SANS};padding-bottom:${p.actionUrl ? "calc(96px + env(safe-area-inset-bottom))" : "0"}}
+.top{position:relative;background:var(--a);color:var(--on);padding:22px 22px 26px;overflow:hidden}
+.who{font-size:13px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
+.date{display:flex;align-items:flex-end;gap:14px;margin-top:18px;line-height:.82}.date b{font-size:clamp(96px,31vw,136px);font-weight:900;letter-spacing:-.05em}
+.date span{padding-bottom:.5em;font-size:clamp(26px,8vw,34px);font-weight:900;text-transform:uppercase;letter-spacing:.02em}
+.line{margin-top:14px;font-size:17px;font-weight:700}
+.pic{aspect-ratio:16/10;max-height:40vh;width:100%;overflow:hidden;filter:grayscale(.15) contrast(1.05)}
+main{padding:24px 22px 30px}h1{font-weight:900;font-size:clamp(36px,11vw,52px);line-height:.98;letter-spacing:-.02em;text-transform:uppercase;text-wrap:balance}
+.body{margin-top:16px;font-size:17px;color:#cfc9bc}.body p+p{margin-top:.8em}
+.where{display:block;margin-top:22px;padding:16px 0;border-top:2px solid #f5f1e8;border-bottom:2px solid #f5f1e8;text-decoration:none}
+.where small{display:block;font-size:12px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#a8a294}.where b{display:block;margin-top:4px;font-size:18px;line-height:1.3}
+.where i{display:block;margin-top:6px;font-style:normal;font-size:14px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.acts{display:grid;gap:10px;margin-top:22px}.quiet{color:#f5f1e8}${DOCK("#111")}`;
+  const body = `<div class="wrap"><header class="top"><p class="who">${esc(p.business)}</p>
+${when ? `<p class="date"><b>${esc(when.day)}</b><span>${esc(when.month)}</span></p><p class="line">${esc(when.line)}</p>` : ""}</header>
+${p.photoUrl ? `<div class="pic">${photo(p)}</div>` : ""}
+<main><h1>${esc(p.headline)}</h1>${p.body ? `<div class="body">${para(p.body)}</div>` : ""}
+${where ? `<a class="where" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(where)}" rel="noopener"><small>Where</small><b>${esc(p.venue ?? p.address ?? "")}</b>${p.venue && p.address ? `<span>${esc(p.address)}</span>` : ""}<i>Get directions</i></a>` : ""}
+<div class="acts">${link(p)}${share}</div></main></div>${dock(main(p))}`;
+  return { css, body };
+}
+
+/** Shop a product: a clean shelf. The product on a quiet ground, its price, one way to buy. */
+function shop(p: PageModel): { css: string; body: string } {
+  const css = `body{background:#fff;color:#16181d;font-family:${SANS};padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.who{padding:18px 20px 14px;font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;text-align:center;color:#5b6170}
+.shelf{aspect-ratio:1;max-height:58vh;margin:0 14px;border-radius:26px;background:#f1f2f4;overflow:hidden}
+main{padding:22px 20px 30px}h1{font-weight:650;font-size:clamp(26px,7.6vw,34px);line-height:1.12;letter-spacing:-.015em;text-wrap:balance}
+.price{display:flex;align-items:baseline;gap:10px;margin-top:10px;font-variant-numeric:tabular-nums}.price b{font-size:clamp(28px,8.4vw,36px);font-weight:800;letter-spacing:-.02em}
+.price s{font-size:18px;color:#7a8090}.body{margin-top:14px;font-size:16px;color:#484d59}.body p+p{margin-top:.8em}
+.acts{display:grid;gap:10px;margin-top:22px}${DOCK("#fff")}.dock .btn{border-radius:999px}`;
+  const body = `<div class="wrap"><p class="who">${esc(p.business)}</p>${p.photoUrl ? `<div class="shelf">${photo(p)}</div>` : ""}
+<main><h1>${esc(p.headline)}</h1>${p.price ? `<p class="price"><b>${esc(p.price)}</b>${p.wasPrice ? `<s><span class="sr">was </span>${esc(p.wasPrice)}</s>` : ""}</p>` : ""}
+${p.body ? `<div class="body">${para(p.body)}</div>` : ""}<div class="acts">${link(p)}${share}</div></main></div>${dock(main(p))}`;
+  return { css, body };
+}
+
+/** Watch a video: a dark screening room. The frame is the button. */
+function video(p: PageModel): { css: string; body: string } {
+  const css = `body{background:#050608;color:#eef0f3;font-family:${SANS}}
+.who{padding:18px 20px;font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:#9aa1ad}
+.frame{position:relative;display:block;aspect-ratio:16/9;width:100%;background:radial-gradient(120% 120% at 30% 20%,var(--a),#050608 70%);overflow:hidden}
+.frame:after{content:"";position:absolute;inset:0;background:rgba(5,6,8,.28)}
+.play{position:absolute;z-index:1;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;background:rgba(255,255,255,.96);display:grid;place-items:center;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.play:before{content:"";margin-left:7px;border-style:solid;border-width:16px 0 16px 27px;border-color:transparent transparent transparent #050608}
+.run{position:absolute;z-index:1;right:12px;bottom:12px;padding:3px 8px;border-radius:6px;background:rgba(5,6,8,.82);font-size:13px;font-weight:700}
+main{padding:22px 20px 36px}h1{font-weight:750;font-size:clamp(28px,8.2vw,38px);line-height:1.08;letter-spacing:-.02em;text-wrap:balance}
+.body{margin-top:12px;font-size:17px;color:#b9bfc9}.body p+p{margin-top:.8em}.acts{display:grid;gap:10px;margin-top:24px}.quiet{color:#eef0f3}`;
+  const body = `<div class="wrap"><p class="who">${esc(p.business)}</p>
+<a class="frame" href="${esc(p.actionUrl ?? "")}" rel="noopener" aria-label="${esc(p.actionLabel ?? "Watch now")}: ${esc(p.headline)}">${photo(p)}<span class="play"></span>${p.runtime ? `<span class="run">${esc(p.runtime)}</span>` : ""}</a>
+<main><h1>${esc(p.headline)}</h1>${p.body ? `<div class="body">${para(p.body)}</div>` : ""}
+<div class="acts">${main(p)}${link(p)}${share}</div></main></div>`;
+  return { css, body };
+}
+
+/** Get the app: the icon, one line, and the store for the phone in hand. */
+function app(p: PageModel): { css: string; body: string } {
+  const css = `body{background:linear-gradient(180deg,color-mix(in srgb,var(--a) 16%,#fff) 0,#fff 58%);color:#14161b;font-family:${SANS};text-align:center}
+main{padding:56px 24px 40px}.icon{width:112px;height:112px;margin:0 auto;border-radius:26px;background:linear-gradient(145deg,var(--a),color-mix(in srgb,var(--a) 55%,#000));overflow:hidden;box-shadow:0 18px 40px -16px color-mix(in srgb,var(--a) 70%,#000)}
+.who{margin-top:18px;font-size:15px;font-weight:700;color:#5b6170}h1{margin-top:8px;font-weight:800;font-size:clamp(30px,8.8vw,40px);line-height:1.06;letter-spacing:-.025em;text-wrap:balance}
+.body{margin:14px auto 0;max-width:32ch;font-size:17px;color:#484d59}.body p+p{margin-top:.8em}
+.stores{display:grid;gap:10px;margin-top:30px}.store{background:#14161b;color:#fff;min-height:60px;border-radius:14px;flex-direction:column;gap:0;line-height:1.15}
+.store small{font-size:12px;font-weight:500;opacity:.8}.store b{font-size:19px}.acts{display:grid;gap:10px;margin-top:10px}`;
+  const body = `<div class="wrap"><main><div class="icon">${photo(p)}</div><p class="who">${esc(p.business)}</p><h1>${esc(p.headline)}</h1>
+${p.body ? `<div class="body">${para(p.body)}</div>` : ""}<div class="stores">
+${p.iosUrl ? `<a class="btn store" data-os="ios" href="${esc(p.iosUrl)}" rel="noopener"><small>Download on the</small><b>App Store</b></a>` : ""}
+${p.androidUrl ? `<a class="btn store" data-os="android" href="${esc(p.androidUrl)}" rel="noopener"><small>Get it on</small><b>Google Play</b></a>` : ""}</div>
+<div class="acts">${link(p)}${share}</div></main></div>`;
+  return { css, body };
+}
+
+const LOOKS = { offer, call, book, event, shop, video, app } as const;
+const THEME = { offer: "#f4eee2", call: "#0e1116", book: "#20231f", event: "#111111", shop: "#ffffff", video: "#050608", app: "#ffffff" } as const;
 
 export function renderPage(p: PageModel): string {
   const { css, body } = LOOKS[p.type](p);
   const title = `${p.headline} · ${p.business}`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="${p.type === "call" ? "#0e1116" : "#f4eee2"}">
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="${THEME[p.type]}">
 <title>${esc(title)}</title><meta property="og:title" content="${esc(title)}">${p.photoUrl ? `<meta property="og:image" content="${esc(p.photoUrl)}">` : ""}
 <style>:root{--a:${p.accent};--on:${inkOn(p.accent)}}${BASE}${css}</style></head><body>${body}${SCRIPT}</body></html>`;
 }

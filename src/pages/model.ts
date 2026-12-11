@@ -3,9 +3,9 @@
 // publish alike, so what the advertiser sees is what a scan opens.
 import { InputError, parseExternalUrl } from "../lib/domain";
 
-export const PAGE_TYPES = ["offer", "call"] as const;
+export const PAGE_TYPES = ["offer", "call", "book", "event", "shop", "video", "app"] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
-export const PAGE_TYPE_LABEL: Record<PageType, string> = { offer: "Offer or coupon", call: "Call now" };
+export const PAGE_TYPE_LABEL: Record<PageType, string> = { offer: "Offer or coupon", call: "Call now", book: "Book or reserve", event: "Event or tickets", shop: "Shop a product", video: "Watch a video", app: "Get the app" };
 
 export interface PageModel {
   type: PageType;
@@ -25,16 +25,39 @@ export interface PageModel {
   /** Call: the number as dialled, and when someone answers. */
   phone?: string;
   hours?: string;
+  /** Book, event, shop, video: where the main button goes, and what it says. */
+  actionUrl?: string;
+  actionLabel?: string;
+  /** Event: when it starts (ISO), the zone it happens in, and where. */
+  starts?: string;
+  zone?: string;
+  venue?: string;
+  address?: string;
+  /** Shop: the price as the advertiser writes it, and an optional earlier price. */
+  price?: string;
+  wasPrice?: string;
+  /** Video: how long it runs, as text ("2 min"). */
+  runtime?: string;
+  /** App: the store pages. */
+  iosUrl?: string;
+  androidUrl?: string;
   /** An optional second step: the advertiser's site or booking page. */
   linkLabel?: string;
   linkUrl?: string;
 }
 
-export const PAGE = { business: 60, headline: 80, body: 400, code: 24, terms: 300, hours: 80, linkLabel: 30, alt: 140 } as const;
+export const PAGE = { business: 60, headline: 80, body: 400, code: 24, terms: 300, hours: 80, linkLabel: 30, alt: 140, venue: 80, address: 160, price: 20, runtime: 20 } as const;
 export const DEFAULT_ACCENT = "#c2410c";
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const lines = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\r/g, "").replace(/[^\S\n]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, max) : "");
+
+/** A web address as people type it: no scheme means https. Anything unsafe is refused. */
+const web = (typed: string) => parseExternalUrl(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed.replace(/^http:\/\//i, "https://") : `https://${typed}`);
+const validZone = (zone: string) => { try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); return !!zone; } catch { return false; } };
+/** When the page's own moment is over (an offer's last day, four hours into an event): the code then moves on. */
+export const pageEnds = (p: PageModel): string | undefined =>
+  p.type === "offer" ? p.ends : p.type === "event" && p.starts ? new Date(Date.parse(p.starts) + 4 * 3_600_000).toISOString() : undefined;
 
 /** A phone number as a tel: target: digits with an optional leading +. */
 export function dialable(input: string): string | null {
@@ -98,8 +121,46 @@ export function parsePage(input: unknown): { page: PageModel; warnings: string[]
     else warnings.push("Say when someone answers, so nobody calls a closed line.");
   }
 
+  const MAIN = { book: ["Book now", "Add the address of your booking page."], event: ["Get tickets", ""], shop: ["Buy now", "Add the address where people buy it."], video: ["Watch now", "Add the address of the video."] } as const;
+  if (type === "book" || type === "event" || type === "shop" || type === "video") {
+    const [label, required] = MAIN[type];
+    const url = text(d.actionUrl, 2000);
+    if (url) { page.actionUrl = web(url); page.actionLabel = text(d.actionLabel, PAGE.linkLabel) || label; }
+    else if (required) throw new InputError(required);
+    else warnings.push("No ticket link yet. Add one and the page gets a Get tickets button.");
+  }
+  if (type === "book") {
+    const phone = dialable(text(d.phone, 30)); if (phone) page.phone = phone;
+    const hours = text(d.hours, PAGE.hours); if (hours) page.hours = hours;
+  }
+  if (type === "event") {
+    const starts = text(d.starts, 40), zone = text(d.zone, 60);
+    if (starts) {
+      const t = Date.parse(starts);
+      if (Number.isNaN(t)) throw new InputError("That date and time could not be read.");
+      page.starts = new Date(t).toISOString();
+      page.zone = validZone(zone) ? zone : "UTC";
+    } else warnings.push("No date yet. Add when it starts, and this code moves on to your evergreen destination after the event.");
+    const venue = text(d.venue, PAGE.venue); if (venue) page.venue = venue;
+    const address = text(d.address, PAGE.address); if (address) page.address = address;
+    if (!venue && !address) warnings.push("Say where it is, so people can get directions.");
+  }
+  if (type === "shop") {
+    const price = text(d.price, PAGE.price); if (price) page.price = price;
+    else warnings.push("No price shown. People tap Buy more readily when they can see it.");
+    const was = text(d.wasPrice, PAGE.price); if (was && price) page.wasPrice = was;
+  }
+  if (type === "video") { const runtime = text(d.runtime, PAGE.runtime); if (runtime) page.runtime = runtime; }
+  if (type === "app") {
+    const ios = text(d.iosUrl, 2000), android = text(d.androidUrl, 2000);
+    if (!ios && !android) throw new InputError("Add your App Store or Google Play address.");
+    if (ios) page.iosUrl = web(ios);
+    if (android) page.androidUrl = web(android);
+    if (!ios || !android) warnings.push(`Only ${ios ? "iPhone" : "Android"} has a store link. People on the other kind of phone will see it too.`);
+  }
+
   const linkUrl = text(d.linkUrl, 2000), linkLabel = text(d.linkLabel, PAGE.linkLabel);
-  if (linkUrl) { page.linkUrl = parseExternalUrl(linkUrl); page.linkLabel = linkLabel || "Visit our site"; }
+  if (linkUrl) { page.linkUrl = web(linkUrl); page.linkLabel = linkLabel || "Visit our site"; }
   if (headline.length > 48) warnings.push("The headline is long. Under 48 characters reads at a glance.");
   return { page, warnings };
 }
