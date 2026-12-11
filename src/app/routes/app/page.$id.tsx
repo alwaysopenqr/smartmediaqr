@@ -8,7 +8,7 @@ import { getPlacement, saveDestination } from "../../server/fns";
 
 export const Route = createFileRoute("/app/page/$id")({ loader: ({ params }) => getPlacement({ data: { id: params.id } }), component: PageEditor });
 
-type Draft = Record<"business" | "headline" | "body" | "photoUrl" | "photoAlt" | "accent" | "code" | "terms" | "endDay" | "phone" | "hours" | "linkLabel" | "linkUrl" | "actionUrl" | "actionLabel" | "startsLocal" | "venue" | "address" | "price" | "wasPrice" | "runtime" | "iosUrl" | "androidUrl", string> & { type: PageType };
+type Draft = Record<"business" | "headline" | "body" | "photoUrl" | "photoAlt" | "accent" | "code" | "terms" | "endDay" | "phone" | "hours" | "linkLabel" | "linkUrl" | "actionUrl" | "actionLabel" | "startsLocal" | "venue" | "address" | "price" | "wasPrice" | "runtime" | "iosUrl" | "androidUrl" | "ask", string> & { type: PageType };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** The offer's last day, as the date field shows it (the viewer's own zone). */
@@ -22,7 +22,7 @@ function draftOf(p: PageModel | undefined, business: string): Draft {
     photoUrl: p?.photoUrl ?? "", photoAlt: p?.photoAlt ?? "", accent: p?.accent ?? DEFAULT_ACCENT, code: p?.code ?? "", terms: p?.terms ?? "",
     endDay: "", phone: p?.phone ?? "", hours: p?.hours ?? "", linkLabel: p?.linkLabel ?? "", linkUrl: p?.linkUrl ?? "",
     actionUrl: p?.actionUrl ?? "", actionLabel: p?.actionLabel ?? "", startsLocal: "", venue: p?.venue ?? "", address: p?.address ?? "",
-    price: p?.price ?? "", wasPrice: p?.wasPrice ?? "", runtime: p?.runtime ?? "", iosUrl: p?.iosUrl ?? "", androidUrl: p?.androidUrl ?? "",
+    price: p?.price ?? "", wasPrice: p?.wasPrice ?? "", runtime: p?.runtime ?? "", iosUrl: p?.iosUrl ?? "", androidUrl: p?.androidUrl ?? "", ask: p?.ask ?? "",
   };
 }
 /** An ISO time as a datetime-local value in the viewer's zone. */
@@ -32,7 +32,7 @@ const startOf = (local: string) => { const d = new Date(local); return Number.is
 const modelInput = (d: Draft) => ({ ...d, ends: d.endDay ? endOfDay(d.endDay) : "", starts: d.startsLocal ? startOf(d.startsLocal) : "", zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 const HEADLINE_HINT: Record<PageType, string> = {
   offer: "Two croissants for the price of one", call: "Burst pipe? We answer in two rings.", book: "A table by the wood oven, any night this week",
-  event: "The Night Market returns", shop: "The everyday canvas tote", video: "See the new model on the coast road", app: "Order ahead, skip the line",
+  event: "The Night Market returns", shop: "The everyday canvas tote", video: "See the new model on the coast road", app: "Order ahead, skip the line", lead: "Get a free quote today",
 };
 const MAIN_FIELD: Partial<Record<PageType, { label: string; hint: string; button: string }>> = {
   book: { label: "Your booking page", hint: "yourbusiness.com/reserve", button: "Book now" }, event: { label: "Where to get tickets (optional)", hint: "yourbusiness.com/tickets", button: "Get tickets" },
@@ -136,6 +136,13 @@ function PageEditor() {
               </div>
             )}
             {draft.type === "video" && <Field id="pg-runtime" label="How long it runs (optional)" value={draft.runtime} onChange={set("runtime")} max={PAGE.runtime} placeholder="2 min" />}
+            {draft.type === "lead" && (<>
+              <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+                <Field id="pg-ask" label="A question of your own (optional)" value={draft.ask} onChange={set("ask")} max={PAGE.ask} placeholder="What do you need done?" />
+                <Field id="pg-action-label" label="Button text" value={draft.actionLabel} onChange={set("actionLabel")} max={PAGE.linkLabel} placeholder="Send" />
+              </div>
+              <p className="text-[13px] text-mute">The form asks for a name, a phone number and an optional email. What people send appears on this code's screen, and is deleted after 90 days.</p>
+            </>)}
             {draft.type === "app" && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field id="pg-ios" label="App Store address" value={draft.iosUrl} onChange={set("iosUrl")} max={2000} placeholder="apps.apple.com/app/…" inputMode="url" />

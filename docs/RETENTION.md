@@ -11,6 +11,7 @@ These are the rules the build follows today and the choices still open. Nothing 
 | Per-minute counts | The same per-campaign counter (`Tally`) | per UTC minute and code: a count of non-automated, non-simulated requests. Deleted after 35 days | everything else |
 | Airing log | `airings` table | station, air time, spot length, the log's time zone, who uploaded it | anything about viewers |
 | City choice | A first-party cookie on the visitor's phone (`smqr_city`, 30 days) | the market id the visitor picked | anything else; it is set only when the visitor picks a city |
+| Contact form entries | `leads` table | what the person typed: name, phone, optional email, optional message; the code, campaign and account it was sent to; when. **Decided 2026-12-11: deleted 90 days after it was sent** (removed the next time any form is sent or any list is opened, not by a timer). The advertiser can delete one sooner or download the list | IP address, device, location, cookies |
 | Partner outcomes | `outcomes` table (sandbox only) | the partner's own order id, kind, status, amount, moment | customer name, contact details, items bought |
 
 "Use my location" is not built. If it is, the coordinates are used once to pick a market and are not stored.

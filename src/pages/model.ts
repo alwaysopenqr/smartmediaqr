@@ -3,9 +3,9 @@
 // publish alike, so what the advertiser sees is what a scan opens.
 import { InputError, parseExternalUrl } from "../lib/domain";
 
-export const PAGE_TYPES = ["offer", "call", "book", "event", "shop", "video", "app"] as const;
+export const PAGE_TYPES = ["offer", "call", "book", "event", "shop", "video", "app", "lead"] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
-export const PAGE_TYPE_LABEL: Record<PageType, string> = { offer: "Offer or coupon", call: "Call now", book: "Book or reserve", event: "Event or tickets", shop: "Shop a product", video: "Watch a video", app: "Get the app" };
+export const PAGE_TYPE_LABEL: Record<PageType, string> = { offer: "Offer or coupon", call: "Call now", book: "Book or reserve", event: "Event or tickets", shop: "Shop a product", video: "Watch a video", app: "Get the app", lead: "Contact form" };
 
 export interface PageModel {
   type: PageType;
@@ -41,12 +41,14 @@ export interface PageModel {
   /** App: the store pages. */
   iosUrl?: string;
   androidUrl?: string;
+  /** Contact form: an optional question of the advertiser's own ("What do you need done?"). */
+  ask?: string;
   /** An optional second step: the advertiser's site or booking page. */
   linkLabel?: string;
   linkUrl?: string;
 }
 
-export const PAGE = { business: 60, headline: 80, body: 400, code: 24, terms: 300, hours: 80, linkLabel: 30, alt: 140, venue: 80, address: 160, price: 20, runtime: 20 } as const;
+export const PAGE = { business: 60, headline: 80, body: 400, code: 24, terms: 300, hours: 80, linkLabel: 30, alt: 140, venue: 80, address: 160, price: 20, runtime: 20, ask: 80 } as const;
 export const DEFAULT_ACCENT = "#c2410c";
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -151,6 +153,10 @@ export function parsePage(input: unknown): { page: PageModel; warnings: string[]
     const was = text(d.wasPrice, PAGE.price); if (was && price) page.wasPrice = was;
   }
   if (type === "video") { const runtime = text(d.runtime, PAGE.runtime); if (runtime) page.runtime = runtime; }
+  if (type === "lead") {
+    const ask = text(d.ask, PAGE.ask); if (ask) page.ask = ask;
+    page.actionLabel = text(d.actionLabel, PAGE.linkLabel) || "Send";
+  }
   if (type === "app") {
     const ios = text(d.iosUrl, 2000), android = text(d.androidUrl, 2000);
     if (!ios && !android) throw new InputError("Add your App Store or Google Play address.");
@@ -163,4 +169,15 @@ export function parsePage(input: unknown): { page: PageModel; warnings: string[]
   if (linkUrl) { page.linkUrl = web(linkUrl); page.linkLabel = linkLabel || "Visit our site"; }
   if (headline.length > 48) warnings.push("The headline is long. Under 48 characters reads at a glance.");
   return { page, warnings };
+}
+
+/** How long what people send through a contact form is kept. */
+export const LEAD_DAYS = 90;
+export interface LeadInput { name: string; phone: string | null; email: string | null; message: string | null }
+/** What someone typed into a contact form: a name and at least one way to reach them. Null means it cannot be used. */
+export function parseLead(form: Record<string, unknown>): LeadInput | null {
+  const name = text(form.name, 80), phone = dialable(text(form.phone, 30)), mail = text(form.email, 200).toLowerCase();
+  const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) ? mail : null;
+  if (!name || (!phone && !email)) return null;
+  return { name, phone, email, message: lines(form.message, 500) || null };
 }

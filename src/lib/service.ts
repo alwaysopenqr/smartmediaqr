@@ -17,6 +17,8 @@ import {
   assembleMoment, cleanDraft, cleanIndexEdit, cleanIndexInput, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
   type IndexEntry, type MomentRow,
 } from "./moment-domain";
+import { LEAD_DAYS, parseLead, type PageModel } from "../pages/model";
+import type { Lead } from "./db";
 import {
   cleanDetails, forScan, generateCode, InputError, MEDIA_FIELDS, MEDIA_LABEL, parseDestination, parseExternalUrl, resolveDestination, untilOf, withoutEnd,
   type Account, type Campaign, type Destination, type Placement, type Role, type StoredDestination,
@@ -436,6 +438,40 @@ export class Service {
    * What a report link shows: the campaign's name and the same numbers the results
    * screen shows. No sign-in; the link itself is the permission, for this one campaign.
    */
+  /**
+   * Someone sent a contact form. No session: the placement must currently open a contact-form page.
+   * Returns that page so the reply can be drawn in its look, and whether the details were usable.
+   * Nothing about the sender is kept beyond what they typed.
+   */
+  static async submitLead(db: Db, placementId: string, form: Record<string, unknown>, now = new Date()): Promise<{ page: PageModel; code: string; ok: boolean } | null> {
+    const placement = /^[0-9a-f-]{36}$/i.test(placementId) ? await db.placement(placementId) : null;
+    const page = placement?.destination?.kind === "page" ? placement.destination.page : undefined;
+    if (!placement || !page || page.type !== "lead") return null;
+    // A filled hidden field is a script, not a person: answer as if sent, keep nothing.
+    if (typeof form.website === "string" && form.website.trim()) return { page, code: placement.code, ok: true };
+    const lead = parseLead(form);
+    if (!lead) return { page, code: placement.code, ok: false };
+    await db.purgeLeads(new Date(now.getTime() - LEAD_DAYS * 86_400_000).toISOString());
+    // A flood is not stored: at most 1,000 a day per code.
+    if (await db.countLeadsSince(placement.id, new Date(now.getTime() - 86_400_000).toISOString()) < 1000) {
+      await db.createLead({ account_id: placement.account_id, campaign_id: placement.campaign_id, placement_id: placement.id, ...lead });
+    }
+    return { page, code: placement.code, ok: true };
+  }
+
+  /** People who sent this code's contact form, newest first. Owners and editors only: these are personal details. */
+  async leads(placementId: string, now = new Date()): Promise<Lead[]> {
+    const { placement, account } = await this.placement(placementId);
+    await this.can(account.id, true);
+    await this.db.purgeLeads(new Date(now.getTime() - LEAD_DAYS * 86_400_000).toISOString());
+    return this.db.leadsByPlacement(placement.id, 500);
+  }
+  async deleteLead(placementId: string, leadId: string): Promise<void> {
+    const { placement, account } = await this.placement(placementId);
+    await this.can(account.id, true);
+    await this.db.deleteLead(leadId, placement.id);
+  }
+
   static async sharedReport(db: Db, tally: ResultsGateway | undefined, token: unknown, days: number, now = new Date(), zone: unknown = "UTC"): Promise<{ name: string; results: CampaignResults }> {
     const link = typeof token === "string" && /^[A-Za-z0-9_-]{24,64}$/.test(token) ? await db.reportLinkByToken(token) : null;
     const campaign = link ? await db.campaign(link.campaign_id) : null;

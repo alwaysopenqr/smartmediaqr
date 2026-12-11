@@ -116,6 +116,9 @@ export const createCampaign = (input: unknown) => { const data = obj(input); ret
 
 export const createPlacement = (input: unknown) => { const data = obj(input); return write(async () => (await (await service()).createPlacement(str(data.campaignId), { name: str(data.name), media: str(data.media), details: data.details })).id); };
 
+export const getLeads = (input: unknown) => { const data = obj(input); return read(async () => (await service()).leads(str(data.id))); };
+export const deleteLead = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).deleteLead(str(data.id), str(data.leadId)); return null; }); };
+
 export const saveDestination = (input: unknown) => { const data = obj(input); return write(async () => {
   const s = await service();
   const dest = data.destination ?? null;

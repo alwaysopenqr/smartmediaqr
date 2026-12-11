@@ -67,6 +67,12 @@ function database(): Db {
 }
 const tallyGateway = () => (env.SCAN_INTERNAL ? { read: (id: string, since: string) => env.SCAN_INTERNAL!.tally(id, since), minutes: (id: string, since: string) => env.SCAN_INTERNAL!.minutes(id, since) } : undefined);
 
+/** A contact form was sent from a landing page: no session. */
+export async function submitLead(placementId: string, form: Record<string, unknown>) {
+  if (!hasDatabase() && !localMode()) return null;
+  return Service.submitLead(database(), placementId, form);
+}
+
 /** A report link's page: no session. The link's token is checked by the service. */
 export async function sharedReport(token: unknown, days: number, zone: unknown) {
   if (!hasDatabase() && !localMode()) throw new NoDatabaseError("The database is not connected yet.");
