@@ -84,7 +84,7 @@ export async function signOut() {
 
 export const getCampaigns = () => { return read(async () => {
   const s = await service();
-  return { ...(await s.listCampaigns()), workspaces: await s.workspaces(), team: await s.team().catch((e) => { console.error("team unavailable", e instanceof Error ? e.message.slice(0, 200) : "unknown"); return null; }), tokens: await s.listApiTokens(), apiBase: `${(await import("./context")).origin()}/api/v1` };
+  return { ...(await s.listCampaigns()), workspaces: await s.workspaces(), entries: await s.newEntries().catch((e) => { console.error("entries unavailable", e instanceof Error ? e.message.slice(0, 200) : "unknown"); return []; }), team: await s.team().catch((e) => { console.error("team unavailable", e instanceof Error ? e.message.slice(0, 200) : "unknown"); return null; }), tokens: await s.listApiTokens(), apiBase: `${(await import("./context")).origin()}/api/v1` };
 }); };
 export const switchAccount = (input: unknown) => { const data = obj(input); return write(async () => {
   const id = await (await service()).switchTo(data.id);

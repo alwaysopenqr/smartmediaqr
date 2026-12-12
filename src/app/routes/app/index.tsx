@@ -10,7 +10,7 @@ import { createCampaign, createToken, getCampaigns, revokeToken } from "../../se
 export const Route = createFileRoute("/app/")({ loader: () => getCampaigns(), component: Campaigns });
 
 function Campaigns() {
-  const { account, role, campaigns, workspaces, team, tokens, apiBase } = Route.useLoaderData();
+  const { account, role, campaigns, workspaces, entries, team, tokens, apiBase } = Route.useLoaderData();
   const canEdit = role !== "viewer";
   const create = useServerFn(createCampaign);
   const action = useAction<string>();
@@ -28,6 +28,23 @@ function Campaigns() {
           <h1 className="mt-2 text-[30px] font-semibold tracking-tight">{campaigns.length ? "Your campaigns" : "Start here"}</h1>
         </div>
       </div>
+
+      {entries.length > 0 && (
+        <section id="new-entries" className="panel mt-6 border-signal/50 p-5" aria-label="New contact form entries">
+          <h2 className="text-[17px] font-semibold">{entries.reduce((n, e) => n + e.count, 0) === 1 ? "1 new contact form entry" : `${entries.reduce((n, e) => n + e.count, 0)} new contact form entries`}</h2>
+          <p className="mt-1 text-[14px] text-mute">Sent in the last 7 days. Open a code to see who and reply.</p>
+          <ul className="mt-3 grid gap-1.5">
+            {entries.map((e) => (
+              <li key={e.placementId}>
+                <Link to="/app/p/$id" params={{ id: e.placementId }} hash="leads" className="flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-line py-2 text-[15px] hover:text-white">
+                  <span className="font-medium text-white">{e.name}</span>
+                  <span className="text-mute">{e.count} {e.count === 1 ? "entry" : "entries"} · latest {new Date(e.latest).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {canEdit && <QuickStart first={!campaigns.length} />}
 

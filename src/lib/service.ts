@@ -94,6 +94,9 @@ export interface LiveView {
  * Every dashboard action. Each one finds the caller's membership first; a
  * row in another account is reported as not found, never as forbidden.
  */
+export const NEW_ENTRY_DAYS = 7;
+export interface NewEntries { placementId: string; name: string; count: number; latest: string }
+
 export class Service {
   constructor(private db: Db, private codes: CodeStore, private session: Session, private live?: LiveGateway, private tally?: ResultsGateway) {}
 
@@ -539,6 +542,26 @@ export class Service {
     await this.can(account.id, true);
     await this.db.purgeLeads(new Date(now.getTime() - LEAD_DAYS * 86_400_000).toISOString());
     return this.db.leadsByPlacement(placement.id, 500);
+  }
+  /**
+   * Codes in this workspace whose contact form was sent in the last 7 days, newest first, so the owner
+   * sees new entries on the home screen without an email. Counts and times only; the details stay on the
+   * code's own screen. Viewers get nothing.
+   */
+  async newEntries(now = new Date()): Promise<NewEntries[]> {
+    const { account, role } = await this.account();
+    if (role === "viewer") return [];
+    await this.db.purgeLeads(new Date(now.getTime() - LEAD_DAYS * 86_400_000).toISOString());
+    const times = await this.db.recentLeadTimes(account.id, new Date(now.getTime() - NEW_ENTRY_DAYS * 86_400_000).toISOString(), 2000);
+    if (!times.length) return [];
+    const names = new Map((await this.db.placementsByAccount(account.id)).map((p) => [p.id, p.name]));
+    const by = new Map<string, NewEntries>();
+    for (const t of times) {
+      const row = by.get(t.placement_id);
+      if (row) row.count += 1;
+      else if (names.has(t.placement_id)) by.set(t.placement_id, { placementId: t.placement_id, name: names.get(t.placement_id)!, count: 1, latest: t.created_at });
+    }
+    return [...by.values()];
   }
   async deleteLead(placementId: string, leadId: string): Promise<void> {
     const { placement, account } = await this.placement(placementId);
