@@ -11,12 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AppApageRouteImport } from './routes/app/apage'
 import { Route as AppReviewRouteImport } from './routes/app/review'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as RTokenRouteImport } from './routes/r.$token'
 import { Route as ApiLeadPlacementIdRouteImport } from './routes/api/lead.$placementId'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as AppCIdRouteImport } from './routes/app/c.$id'
+import { Route as AppCpageIdRouteImport } from './routes/app/cpage.$id'
 import { Route as AppLiveIdRouteImport } from './routes/app/live.$id'
 import { Route as AppMIdRouteImport } from './routes/app/m.$id'
 import { Route as AppPIdRouteImport } from './routes/app/p.$id'
@@ -32,6 +34,11 @@ const IndexRoute = IndexRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/app/',
   path: '/app/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppApageRoute = AppApageRouteImport.update({
+  id: '/app/apage',
+  path: '/app/apage',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppReviewRoute = AppReviewRouteImport.update({
@@ -62,6 +69,11 @@ const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
 const AppCIdRoute = AppCIdRouteImport.update({
   id: '/app/c/$id',
   path: '/app/c/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppCpageIdRoute = AppCpageIdRouteImport.update({
+  id: '/app/cpage/$id',
+  path: '/app/cpage/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppLiveIdRoute = AppLiveIdRouteImport.update({
@@ -97,6 +109,7 @@ const ApiQrPlacementIdKindRoute = ApiQrPlacementIdKindRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/app/apage': typeof AppApageRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/r/$token': typeof RTokenRoute
@@ -104,6 +117,7 @@ export interface FileRoutesByFullPath {
   '/api/lead/$placementId': typeof ApiLeadPlacementIdRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/app/c/$id': typeof AppCIdRoute
+  '/app/cpage/$id': typeof AppCpageIdRoute
   '/app/live/$id': typeof AppLiveIdRoute
   '/app/m/$id': typeof AppMIdRoute
   '/app/p/$id': typeof AppPIdRoute
@@ -113,6 +127,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/app/apage': typeof AppApageRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/r/$token': typeof RTokenRoute
@@ -120,6 +135,7 @@ export interface FileRoutesByTo {
   '/api/lead/$placementId': typeof ApiLeadPlacementIdRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/app/c/$id': typeof AppCIdRoute
+  '/app/cpage/$id': typeof AppCpageIdRoute
   '/app/live/$id': typeof AppLiveIdRoute
   '/app/m/$id': typeof AppMIdRoute
   '/app/p/$id': typeof AppPIdRoute
@@ -130,6 +146,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/app/apage': typeof AppApageRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/r/$token': typeof RTokenRoute
@@ -137,6 +154,7 @@ export interface FileRoutesById {
   '/api/lead/$placementId': typeof ApiLeadPlacementIdRoute
   '/api/v1/$': typeof ApiV1SplatRoute
   '/app/c/$id': typeof AppCIdRoute
+  '/app/cpage/$id': typeof AppCpageIdRoute
   '/app/live/$id': typeof AppLiveIdRoute
   '/app/m/$id': typeof AppMIdRoute
   '/app/p/$id': typeof AppPIdRoute
@@ -148,6 +166,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/app/apage'
     | '/app/review'
     | '/auth/callback'
     | '/r/$token'
@@ -155,6 +174,7 @@ export interface FileRouteTypes {
     | '/api/lead/$placementId'
     | '/api/v1/$'
     | '/app/c/$id'
+    | '/app/cpage/$id'
     | '/app/live/$id'
     | '/app/m/$id'
     | '/app/p/$id'
@@ -164,6 +184,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/app/apage'
     | '/app/review'
     | '/auth/callback'
     | '/r/$token'
@@ -171,6 +192,7 @@ export interface FileRouteTypes {
     | '/api/lead/$placementId'
     | '/api/v1/$'
     | '/app/c/$id'
+    | '/app/cpage/$id'
     | '/app/live/$id'
     | '/app/m/$id'
     | '/app/p/$id'
@@ -180,6 +202,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/app/apage'
     | '/app/review'
     | '/auth/callback'
     | '/r/$token'
@@ -187,6 +210,7 @@ export interface FileRouteTypes {
     | '/api/lead/$placementId'
     | '/api/v1/$'
     | '/app/c/$id'
+    | '/app/cpage/$id'
     | '/app/live/$id'
     | '/app/m/$id'
     | '/app/p/$id'
@@ -197,6 +221,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppApageRoute: typeof AppApageRoute
   AppReviewRoute: typeof AppReviewRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   RTokenRoute: typeof RTokenRoute
@@ -204,6 +229,7 @@ export interface RootRouteChildren {
   ApiLeadPlacementIdRoute: typeof ApiLeadPlacementIdRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   AppCIdRoute: typeof AppCIdRoute
+  AppCpageIdRoute: typeof AppCpageIdRoute
   AppLiveIdRoute: typeof AppLiveIdRoute
   AppMIdRoute: typeof AppMIdRoute
   AppPIdRoute: typeof AppPIdRoute
@@ -226,6 +252,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/apage': {
+      id: '/app/apage'
+      path: '/app/apage'
+      fullPath: '/app/apage'
+      preLoaderRoute: typeof AppApageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/review': {
@@ -268,6 +301,13 @@ declare module '@tanstack/react-router' {
       path: '/app/c/$id'
       fullPath: '/app/c/$id'
       preLoaderRoute: typeof AppCIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/cpage/$id': {
+      id: '/app/cpage/$id'
+      path: '/app/cpage/$id'
+      fullPath: '/app/cpage/$id'
+      preLoaderRoute: typeof AppCpageIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/live/$id': {
@@ -317,6 +357,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppApageRoute: AppApageRoute,
   AppReviewRoute: AppReviewRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   RTokenRoute: RTokenRoute,
@@ -324,6 +365,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiLeadPlacementIdRoute: ApiLeadPlacementIdRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   AppCIdRoute: AppCIdRoute,
+  AppCpageIdRoute: AppCpageIdRoute,
   AppLiveIdRoute: AppLiveIdRoute,
   AppMIdRoute: AppMIdRoute,
   AppPIdRoute: AppPIdRoute,

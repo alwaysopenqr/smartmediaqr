@@ -81,6 +81,16 @@ function parseUntil(input: unknown): { until?: string } {
   if (t > Date.now() + 5 * 366 * 86_400_000) throw new InputError("The end time is more than five years away.");
   return { until: new Date(t).toISOString() };
 }
+/**
+ * A destination that is a fallback (a campaign's evergreen, an account's default) never ends.
+ * An event page cannot be one, and an offer page there loses its last day.
+ */
+export function lasting(d: Destination | null): Destination | null {
+  if (d?.kind !== "page" || !d.page) return withoutEnd(d);
+  if (d.page.type === "event") throw new InputError("An event ends, so it cannot be the page people fall back to. Put it on a code instead.");
+  const { ends: _ends, ...page } = d.page;
+  return { kind: "page", html: renderPage(page), page };
+}
 /** A destination as the scan Worker needs it: the rendered page without the model behind it. */
 export function forScan<T extends { kind: string }>(d: T): T {
   if (d.kind !== "page" || !("page" in d)) return d;

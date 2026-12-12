@@ -33,6 +33,7 @@ export class SupabaseDb implements Db {
   async setAccountDefault(accountId: string, d: Destination | null) {
     ok(await this.sb.from("accounts").update({ default_destination: d }).eq("id", accountId).select("id"));
   }
+  async account(id: string) { return (ok(await this.sb.from("accounts").select("*").eq("id", id).limit(1)) as Account[])[0] ?? null; }
   async campaigns(accountId: string) {
     const rows = ok(await this.sb.from("campaigns").select("*, placements(count)").eq("account_id", accountId).order("created_at", { ascending: false }));
     return (rows as unknown as (Campaign & { placements: { count: number }[] })[]).map(({ placements, ...c }) => ({ ...c, placement_count: placements[0]?.count ?? 0 }));

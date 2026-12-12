@@ -61,6 +61,7 @@ function Campaigns() {
         <h2 className="text-[17px] font-semibold">Account default</h2>
         <p className="mb-4 mt-1 text-[14px] text-mute">Where a scan goes when neither the placement nor its campaign has a destination. A code never opens a dead page.</p>
         <DestinationEditor scope="account" current={account.default_destination} clearLabel="Remove the account default" canEdit={canEdit} />
+        {canEdit && <p className="mt-4 border-t border-line pt-4 text-[14px] text-mute">No page of your own? <Link id="build-default-page" to="/app/apage" className="font-medium text-white underline underline-offset-4">{account.default_destination?.kind === "page" && account.default_destination.page ? "Edit the default page" : "Build a default page"}</Link></p>}
       </section>
       {(role === "owner" || tokens.length > 0) && <Tokens tokens={tokens} apiBase={apiBase} owner={role === "owner"} />}
     </Shell>

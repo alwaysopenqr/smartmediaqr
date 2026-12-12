@@ -20,7 +20,7 @@ import {
 import { LEAD_DAYS, parseLead, type PageModel } from "../pages/model";
 import type { Lead } from "./db";
 import {
-  cleanDetails, forScan, generateCode, InputError, MEDIA_FIELDS, MEDIA_LABEL, parseDestination, parseExternalUrl, resolveDestination, untilOf, withoutEnd,
+  cleanDetails, forScan, generateCode, lasting, InputError, MEDIA_FIELDS, MEDIA_LABEL, parseDestination, parseExternalUrl, resolveDestination, untilOf, withoutEnd,
   type Account, type Campaign, type Destination, type Placement, type Role, type StoredDestination,
 } from "./domain";
 
@@ -243,7 +243,7 @@ export class Service {
     const campaign = await this.db.campaign(id);
     if (!campaign) throw new NotFoundError("Not found.");
     const account = await this.can(campaign.account_id, true);
-    const evergreen_destination = withoutEnd(parseDestination(input));
+    const evergreen_destination = lasting(parseDestination(input));
     await this.db.setCampaignEvergreen(id, evergreen_destination);
     const next = { ...campaign, evergreen_destination };
     // Also a placement whose own destination ends: what follows the end is stored with its code.
@@ -253,7 +253,7 @@ export class Service {
   async setAccountDefault(input: unknown): Promise<void> {
     const { account } = await this.account();
     await this.can(account.id, true);
-    const default_destination = withoutEnd(parseDestination(input));
+    const default_destination = lasting(parseDestination(input));
     await this.db.setAccountDefault(account.id, default_destination);
     const next = { ...account, default_destination };
     const campaigns = new Map((await this.db.campaigns(account.id)).map((c) => [c.id, c]));
@@ -445,7 +445,11 @@ export class Service {
    */
   static async submitLead(db: Db, placementId: string, form: Record<string, unknown>, now = new Date()): Promise<{ page: PageModel; code: string; ok: boolean } | null> {
     const placement = /^[0-9a-f-]{36}$/i.test(placementId) ? await db.placement(placementId) : null;
-    const page = placement?.destination?.kind === "page" ? placement.destination.page : undefined;
+    // What the code opens now: its own page, or the evergreen or default page it falls back to.
+    const campaign = placement ? await db.campaign(placement.campaign_id) : null;
+    const account = placement ? await db.account(placement.account_id) : null;
+    const now_ = placement && campaign && account ? resolveDestination(placement, campaign, account, now).destination : null;
+    const page = now_?.kind === "page" ? now_.page : undefined;
     if (!placement || !page || page.type !== "lead") return null;
     // A filled hidden field is a script, not a person: answer as if sent, keep nothing.
     if (typeof form.website === "string" && form.website.trim()) return { page, code: placement.code, ok: true };
