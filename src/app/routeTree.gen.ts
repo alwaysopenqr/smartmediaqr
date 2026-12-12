@@ -14,6 +14,7 @@ import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppApageRouteImport } from './routes/app/apage'
 import { Route as AppReviewRouteImport } from './routes/app/review'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as RTokenRouteImport } from './routes/r.$token'
 import { Route as ApiLeadPlacementIdRouteImport } from './routes/api/lead.$placementId'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
@@ -49,6 +50,11 @@ const AppReviewRoute = AppReviewRouteImport.update({
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth/callback',
   path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JoinTokenRoute = JoinTokenRouteImport.update({
+  id: '/join/$token',
+  path: '/join/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RTokenRoute = RTokenRouteImport.update({
@@ -112,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/app/apage': typeof AppApageRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/join/$token': typeof JoinTokenRoute
   '/r/$token': typeof RTokenRoute
   '/app/': typeof AppIndexRoute
   '/api/lead/$placementId': typeof ApiLeadPlacementIdRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByTo {
   '/app/apage': typeof AppApageRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/join/$token': typeof JoinTokenRoute
   '/r/$token': typeof RTokenRoute
   '/app': typeof AppIndexRoute
   '/api/lead/$placementId': typeof ApiLeadPlacementIdRoute
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/app/apage': typeof AppApageRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/join/$token': typeof JoinTokenRoute
   '/r/$token': typeof RTokenRoute
   '/app/': typeof AppIndexRoute
   '/api/lead/$placementId': typeof ApiLeadPlacementIdRoute
@@ -169,6 +178,7 @@ export interface FileRouteTypes {
     | '/app/apage'
     | '/app/review'
     | '/auth/callback'
+    | '/join/$token'
     | '/r/$token'
     | '/app/'
     | '/api/lead/$placementId'
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/app/apage'
     | '/app/review'
     | '/auth/callback'
+    | '/join/$token'
     | '/r/$token'
     | '/app'
     | '/api/lead/$placementId'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/app/apage'
     | '/app/review'
     | '/auth/callback'
+    | '/join/$token'
     | '/r/$token'
     | '/app/'
     | '/api/lead/$placementId'
@@ -224,6 +236,7 @@ export interface RootRouteChildren {
   AppApageRoute: typeof AppApageRoute
   AppReviewRoute: typeof AppReviewRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  JoinTokenRoute: typeof JoinTokenRoute
   RTokenRoute: typeof RTokenRoute
   AppIndexRoute: typeof AppIndexRoute
   ApiLeadPlacementIdRoute: typeof ApiLeadPlacementIdRoute
@@ -273,6 +286,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/callback'
       fullPath: '/auth/callback'
       preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/join/$token': {
+      id: '/join/$token'
+      path: '/join/$token'
+      fullPath: '/join/$token'
+      preLoaderRoute: typeof JoinTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/r/$token': {
@@ -360,6 +380,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppApageRoute: AppApageRoute,
   AppReviewRoute: AppReviewRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  JoinTokenRoute: JoinTokenRoute,
   RTokenRoute: RTokenRoute,
   AppIndexRoute: AppIndexRoute,
   ApiLeadPlacementIdRoute: ApiLeadPlacementIdRoute,

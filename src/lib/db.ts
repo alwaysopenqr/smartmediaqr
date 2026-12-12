@@ -20,6 +20,7 @@ export class ConflictError extends Error {}
 export interface LiveChannel { id: string; account_id: string; campaign_id: string; read_key: string; write_key: string; created_by: string | null; created_at: string }
 
 export interface Lead { id: string; account_id: string; campaign_id: string; placement_id: string; name: string; phone: string | null; email: string | null; message: string | null; created_at: string }
+export interface Invitation { id: string; account_id: string; role: "editor" | "viewer"; token: string; created_by: string | null; created_at: string; expires_at: string; accepted_by: string | null; accepted_email: string | null; accepted_at: string | null }
 export interface ReportLink { id: string; account_id: string; campaign_id: string; token: string; created_by: string | null; created_at: string }
 
 export interface Db {
@@ -60,6 +61,15 @@ export interface Db {
   /** Adds airings; one that is already there (same station and time) is skipped. Returns how many were new. */
   addAirings(rows: Pick<AiringRow, "account_id" | "campaign_id" | "station" | "aired_at" | "spot_seconds" | "zone" | "created_by">[]): Promise<number>;
   deleteAirings(campaignId: string): Promise<void>;
+  createInvitation(row: Pick<Invitation, "account_id" | "role" | "token" | "created_by" | "expires_at">): Promise<Invitation>;
+  invitationsByAccount(accountId: string): Promise<Invitation[]>;
+  invitationByToken(token: string): Promise<Invitation | null>;
+  /** Marks it used, only if nobody has used it yet. False when someone got there first. */
+  acceptInvitation(id: string, userId: string, email: string, at: string): Promise<boolean>;
+  deleteInvitation(id: string, accountId: string): Promise<void>;
+  /** Adds the person in that role. A person already in the workspace keeps the role they have. */
+  addMember(accountId: string, userId: string, role: Role): Promise<void>;
+  removeMember(accountId: string, userId: string): Promise<void>;
   reportLinkByCampaign(campaignId: string): Promise<ReportLink | null>;
   reportLinkByToken(token: string): Promise<ReportLink | null>;
   /** One link per campaign: a second create returns the first. */
@@ -233,6 +243,19 @@ export class MemoryDb implements Db {
     return added;
   }
   async deleteAirings(campaignId: string) { this.airingRows = this.airingRows.filter((a) => a.campaign_id !== campaignId); }
+  invitations: Invitation[] = [];
+  async createInvitation(row: Pick<Invitation, "account_id" | "role" | "token" | "created_by" | "expires_at">) {
+    const made: Invitation = { ...row, id: crypto.randomUUID(), created_at: this.now(), accepted_by: null, accepted_email: null, accepted_at: null }; this.invitations.push(made); return { ...made };
+  }
+  async invitationsByAccount(accountId: string) { return this.invitations.filter((i) => i.account_id === accountId).map((i) => ({ ...i })).sort((a, b) => b.created_at.localeCompare(a.created_at)); }
+  async invitationByToken(token: string) { const i = this.invitations.find((x) => x.token === token); return i ? { ...i } : null; }
+  async acceptInvitation(id: string, userId: string, email: string, at: string) {
+    const i = this.invitations.find((x) => x.id === id); if (!i || i.accepted_by) return false;
+    i.accepted_by = userId; i.accepted_email = email; i.accepted_at = at; return true;
+  }
+  async deleteInvitation(id: string, accountId: string) { this.invitations = this.invitations.filter((i) => !(i.id === id && i.account_id === accountId)); }
+  async addMember(accountId: string, userId: string, role: Role) { if (!this.members.some((m) => m.account_id === accountId && m.user_id === userId)) this.members.push({ account_id: accountId, user_id: userId, role }); }
+  async removeMember(accountId: string, userId: string) { this.members = this.members.filter((m) => !(m.account_id === accountId && m.user_id === userId)); }
   reportLinks: ReportLink[] = [];
   async reportLinkByCampaign(campaignId: string) { return this.reportLinks.find((r) => r.campaign_id === campaignId) ?? null; }
   async reportLinkByToken(token: string) { return this.reportLinks.find((r) => r.token === token) ?? null; }

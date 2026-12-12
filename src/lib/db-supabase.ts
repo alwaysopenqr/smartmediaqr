@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CodeTakenError, ConflictError, type ApiToken, type Db, type Lead, type LiveChannel, type ReportLink } from "./db";
+import { CodeTakenError, ConflictError, type ApiToken, type Db, type Invitation, type Lead, type LiveChannel, type ReportLink } from "./db";
 import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
 import type { Moment } from "../moments/types";
 import type { Outcome } from "./metrics";
@@ -125,6 +125,17 @@ export class SupabaseDb implements Db {
     return fresh.length;
   }
   async deleteAirings(campaignId: string) { ok(await this.sb.from("airings").delete().eq("campaign_id", campaignId).select("id")); }
+  async createInvitation(row: Pick<Invitation, "account_id" | "role" | "token" | "created_by" | "expires_at">) { return (ok(await this.sb.from("invitations").insert(row).select("*")) as Invitation[])[0]!; }
+  async invitationsByAccount(accountId: string) { return ok(await this.sb.from("invitations").select("*").eq("account_id", accountId).order("created_at", { ascending: false })) as Invitation[]; }
+  async invitationByToken(token: string) { return (ok(await this.sb.from("invitations").select("*").eq("token", token).limit(1)) as Invitation[])[0] ?? null; }
+  async acceptInvitation(id: string, userId: string, email: string, at: string) {
+    // The "is null" filter makes this a compare-and-set: two people with the same link cannot both get in.
+    const rows = ok(await this.sb.from("invitations").update({ accepted_by: userId, accepted_email: email, accepted_at: at }).eq("id", id).is("accepted_by", null).select("id")) as { id: string }[];
+    return rows.length === 1;
+  }
+  async deleteInvitation(id: string, accountId: string) { ok(await this.sb.from("invitations").delete().eq("id", id).eq("account_id", accountId).select("id")); }
+  async addMember(accountId: string, userId: string, role: Role) { ok(await this.sb.from("account_members").upsert({ account_id: accountId, user_id: userId, role }, { onConflict: "account_id,user_id", ignoreDuplicates: true }).select("account_id")); }
+  async removeMember(accountId: string, userId: string) { ok(await this.sb.from("account_members").delete().eq("account_id", accountId).eq("user_id", userId).select("account_id")); }
   async reportLinkByCampaign(campaignId: string) { return (ok(await this.sb.from("report_links").select("*").eq("campaign_id", campaignId).limit(1)) as ReportLink[])[0] ?? null; }
   async reportLinkByToken(token: string) { return (ok(await this.sb.from("report_links").select("*").eq("token", token).limit(1)) as ReportLink[])[0] ?? null; }
   async createReportLink(row: Pick<ReportLink, "account_id" | "campaign_id" | "token" | "created_by">) {
