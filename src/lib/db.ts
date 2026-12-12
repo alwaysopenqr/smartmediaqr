@@ -32,6 +32,7 @@ export interface Db {
   createAccountWithOwner(name: string, userId: string): Promise<Account>;
   setAccountDefault(accountId: string, d: Destination | null): Promise<void>;
   campaigns(accountId: string): Promise<(Campaign & { placement_count: number })[]>;
+  account(id: string): Promise<Account | null>;
   campaign(id: string): Promise<Campaign | null>;
   createCampaign(accountId: string, name: string): Promise<Campaign>;
   setCampaignEvergreen(id: string, d: Destination | null): Promise<void>;
@@ -92,6 +93,7 @@ export interface Db {
 
 export class MemoryDb implements Db {
   accounts: Account[] = [];
+  async account(id: string) { return this.accounts.find((a) => a.id === id) ?? null; }
   members: { account_id: string; user_id: string; role: Role }[] = [];
   campaignRows: Campaign[] = [];
   placementRows: Placement[] = [];

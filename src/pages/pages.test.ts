@@ -127,6 +127,48 @@ describe("landing pages", () => {
     expect(after.status).toBe(302); expect(after.headers.get("location")).toBe("https://example.com/always");
   });
 
+  describe("a page as the evergreen or the default", () => {
+    it("a campaign's evergreen page is what its codes open when they have nothing of their own", async () => {
+      const w = world();
+      const { placementId, campaignId } = await w.james.quickStart({ url: "https://example.com", media: "print" });
+      await w.james.setCampaignEvergreen(campaignId, { kind: "page", page: CALL });
+      await w.james.setPlacementDestination(placementId, null);
+      const { placement } = await w.james.placement(placementId);
+      expect(await (await w.scan(placement.code)).text()).toBe(renderPage(parsePage(CALL).page));
+      expect(JSON.parse(w.kv.get(`p:${placement.code}`)!).page).toBeUndefined();
+    });
+    it("never ends: an offer there loses its last day, and an event is refused with a reason", async () => {
+      const w = world();
+      const { campaignId } = await w.james.quickStart({ url: "https://example.com", media: "print" });
+      await w.james.setCampaignEvergreen(campaignId, { kind: "page", page: OFFER });
+      const saved = (await w.james.campaign(campaignId)).campaign.evergreen_destination;
+      expect(saved?.kind === "page" && saved.page?.ends).toBeUndefined();
+      expect(saved?.kind === "page" && saved.until).toBeUndefined();
+      expect(saved?.kind === "page" && saved.html).not.toContain("Good through");
+      await expect(w.james.setCampaignEvergreen(campaignId, { kind: "page", page: EVENT })).rejects.toThrow(/event ends/);
+      await expect(w.james.setAccountDefault({ kind: "page", page: EVENT })).rejects.toThrow(/event ends/);
+    });
+    it("an offer on a code hands over to the evergreen page when its last day passes", async () => {
+      const w = world();
+      const { placementId, campaignId } = await w.james.quickStart({ url: "https://example.com", media: "print" });
+      await w.james.setCampaignEvergreen(campaignId, { kind: "page", page: BOOK });
+      await w.james.setPlacementDestination(placementId, { kind: "page", page: OFFER });
+      const { placement } = await w.james.placement(placementId);
+      expect(await (await w.scan(placement.code, "2027-03-20T12:00:00Z")).text()).toContain("Two croissants");
+      expect(await (await w.scan(placement.code, "2027-03-22T12:00:00Z")).text()).toBe(renderPage(parsePage(BOOK).page));
+    });
+    it("a contact form set as the account default still takes entries for the code that was scanned", async () => {
+      const w = world();
+      const { placementId } = await w.james.quickStart({ url: "https://example.com", media: "print" });
+      await w.james.setAccountDefault({ kind: "page", page: LEAD });
+      await w.james.setPlacementDestination(placementId, null);
+      const { placement } = await w.james.placement(placementId);
+      expect((await w.post(placement.code)).headers.get("location")).toBe(`https://app.test/api/lead/${placementId}`);
+      expect((await Service.submitLead(w.db, placementId, { name: "Ana", phone: "9495550100" }))?.ok).toBe(true);
+      expect((await w.james.leads(placementId)).map((l) => l.name)).toEqual(["Ana"]);
+    });
+  });
+
   describe("taps", () => {
     it("counts a tap on a page's button for that code's campaign, answers at once, and ignores anything it does not know", async () => {
       const w = world();

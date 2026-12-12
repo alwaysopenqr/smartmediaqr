@@ -78,6 +78,7 @@ function CampaignPage() {
         <h2 className="text-[17px] font-semibold">Evergreen destination</h2>
         <p className="mb-4 mt-1 text-[14px] text-mute">Every placement in this campaign without its own destination opens this. Use it for the offer that outlives the flight.</p>
         <DestinationEditor scope="campaign" id={campaign.id} current={campaign.evergreen_destination} clearLabel="Remove the evergreen" canEdit={canEdit} />
+        {canEdit && <p className="mt-4 border-t border-line pt-4 text-[14px] text-mute">No page of your own? <Link id="build-evergreen-page" to="/app/cpage/$id" params={{ id: campaign.id }} className="font-medium text-white underline underline-offset-4">{campaign.evergreen_destination?.kind === "page" && campaign.evergreen_destination.page ? "Edit the evergreen page" : "Build an evergreen page"}</Link></p>}
       </section>
     </Shell>
   );

@@ -43,7 +43,7 @@ function PlacementPage() {
         </section>
 
         <div className="grid content-start gap-6">
-          {role !== "viewer" && placement.destination?.kind === "page" && placement.destination.page?.type === "lead" && <LeadsPanel placementId={placement.id} name={placement.name} />}
+          {role !== "viewer" && live.destination?.kind === "page" && live.destination.page?.type === "lead" && <LeadsPanel placementId={placement.id} name={placement.name} />}
           <section className="panel p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-[17px] font-semibold">Where a scan goes now</h2>
