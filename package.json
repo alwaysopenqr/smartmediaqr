@@ -42,6 +42,7 @@
     "publish-code": "bun scripts/publish.ts",
     "dev": "vite dev",
     "build": "vite build",
-    "deploy:app:staging": "vite build && bun scripts/deploy/pack-app.ts && wrangler deploy -c dist/deploy/wrangler.json"
+    "deploy:app:staging": "vite build && bun scripts/deploy/pack-app.ts && wrangler deploy -c dist/deploy/wrangler.json",
+    "smoke:staging": "bun scripts/checks/staging-smoke.ts"
   }
 }
