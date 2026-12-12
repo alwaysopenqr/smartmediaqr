@@ -147,6 +147,7 @@ export class SupabaseDb implements Db {
   async createLead(row: Omit<Lead, "id" | "created_at">) { ok(await this.sb.from("leads").insert(row).select("id")); }
   async leadsByPlacement(placementId: string, limit: number) { return ok(await this.sb.from("leads").select("*").eq("placement_id", placementId).order("created_at", { ascending: false }).limit(limit)) as Lead[]; }
   async countLeadsSince(placementId: string, since: string) { const res = await this.sb.from("leads").select("id", { count: "exact", head: true }).eq("placement_id", placementId).gte("created_at", since); if (res.error) throw new Error(res.error.message); return res.count ?? 0; }
+  async recentLeadTimes(accountId: string, since: string, limit: number) { return ok(await this.sb.from("leads").select("placement_id, created_at").eq("account_id", accountId).gte("created_at", since).order("created_at", { ascending: false }).limit(limit)) as { placement_id: string; created_at: string }[]; }
   async deleteLead(id: string, placementId: string) { ok(await this.sb.from("leads").delete().eq("id", id).eq("placement_id", placementId).select("id")); }
   async purgeLeads(before: string) { ok(await this.sb.from("leads").delete().lt("created_at", before).select("id")); }
   async deleteReportLink(campaignId: string) { ok(await this.sb.from("report_links").delete().eq("campaign_id", campaignId).select("id")); }

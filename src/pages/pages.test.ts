@@ -229,6 +229,27 @@ describe("landing pages", () => {
       expect(w.db.leads).toHaveLength(0);
       expect(renderLeadReply(parsePage(LEAD).page, false, "https://s.test/x")).toContain("One thing is missing");
     });
+    it("shows the owner which codes got new entries this week, without the details, and shows a viewer or another account nothing", async () => {
+      const w = await setup(), now = new Date();
+      expect(await w.james.newEntries(now)).toEqual([]);
+      await Service.submitLead(w.db, w.placementId, { name: "Ana", phone: "9495550100" });
+      await Service.submitLead(w.db, w.placementId, { name: "Ben", email: "ben@example.com" });
+      await Service.submitLead(w.db, w.placementId, { name: "Old", phone: "9495550100" });
+      w.db.leads[2]!.created_at = new Date(now.getTime() - 8 * 86_400_000).toISOString();   // last week: kept, not "new"
+      const rows = await w.james.newEntries(now);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ placementId: w.placementId, count: 2 });
+      expect(Object.keys(rows[0]!).sort()).toEqual(["count", "latest", "name", "placementId"]);
+      expect(JSON.stringify(rows)).not.toMatch(/Ana|Ben|9495550100|ben@/);
+      // Someone else's account sees none of it.
+      const other = new Service(w.db, { put: async () => {}, delete: async () => {} }, { userId: "stranger", email: "stranger@example.com" });
+      expect(await other.newEntries(now)).toEqual([]);
+      // A view-only member sees none either: entries are personal details.
+      const { token } = await w.james.createInvite("viewer", now);
+      const viewer = new Service(w.db, { put: async () => {}, delete: async () => {} }, { userId: "vera", email: "vera@example.com" });
+      await viewer.acceptInvite(token, now);
+      expect(await viewer.newEntries(now)).toEqual([]);
+    });
     it("takes nothing for a code that is not a contact form, and deletes what is older than 90 days", async () => {
       const w = await setup();
       const other = await w.james.quickStart({ url: "https://example.com", media: "tv" });

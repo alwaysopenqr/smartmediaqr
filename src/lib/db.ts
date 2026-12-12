@@ -79,6 +79,8 @@ export interface Db {
   createLead(row: Omit<Lead, "id" | "created_at">): Promise<void>;
   leadsByPlacement(placementId: string, limit: number): Promise<Lead[]>;
   countLeadsSince(placementId: string, since: string): Promise<number>;
+  /** Which codes got entries since then, newest first. Only the code and the time: no personal details. */
+  recentLeadTimes(accountId: string, since: string, limit: number): Promise<{ placement_id: string; created_at: string }[]>;
   deleteLead(id: string, placementId: string): Promise<void>;
   /** Retention: remove every lead older than this. */
   purgeLeads(before: string): Promise<void>;
@@ -268,6 +270,7 @@ export class MemoryDb implements Db {
   async createLead(row: Omit<Lead, "id" | "created_at">) { this.leads.push({ ...row, id: crypto.randomUUID(), created_at: this.now() }); }
   async leadsByPlacement(placementId: string, limit: number) { return this.leads.filter((l) => l.placement_id === placementId).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit); }
   async countLeadsSince(placementId: string, since: string) { return this.leads.filter((l) => l.placement_id === placementId && l.created_at >= since).length; }
+  async recentLeadTimes(accountId: string, since: string, limit: number) { return this.leads.filter((l) => l.account_id === accountId && l.created_at >= since).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit).map((l) => ({ placement_id: l.placement_id, created_at: l.created_at })); }
   async deleteLead(id: string, placementId: string) { this.leads = this.leads.filter((l) => !(l.id === id && l.placement_id === placementId)); }
   async purgeLeads(before: string) { this.leads = this.leads.filter((l) => l.created_at >= before); }
 
