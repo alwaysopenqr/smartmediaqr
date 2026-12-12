@@ -127,6 +127,35 @@ describe("landing pages", () => {
     expect(after.status).toBe(302); expect(after.headers.get("location")).toBe("https://example.com/always");
   });
 
+  describe("taps", () => {
+    it("counts a tap on a page's button for that code's campaign, answers at once, and ignores anything it does not know", async () => {
+      const w = world();
+      const { placementId, campaignId } = await w.james.quickStart({ url: "https://example.com", media: "print" });
+      await w.james.setPlacementDestination(placementId, { kind: "page", page: OFFER });
+      const { placement } = await w.james.placement(placementId);
+      const points: { event: string; action: string; placementId: string; bot: boolean }[] = [], waits: Promise<unknown>[] = [];
+      const env = { CODES: { get: async (k: string) => (w.kv.has(k) ? JSON.parse(w.kv.get(k)!) : null) }, TALLY: { idFromName: (n: string) => n, get: (id: string) => ({ add: async (_m: string, pt: never) => { expect(id).toBe(campaignId); points.push(pt); } }) } } as unknown as Env;
+      const tap = (path: string, ua = "Mozilla/5.0 (iPhone)") => worker.fetch(new Request(`https://s.test/${path}`, { method: "POST", headers: { "user-agent": ua } }), env, { waitUntil: (x: Promise<unknown>) => void waits.push(x), passThroughOnException() {} } as unknown as ExecutionContext);
+      expect((await tap(`${placement.code}/a/redeem`)).status).toBe(204);
+      expect((await tap(`${placement.code}/a/website`)).status).toBe(204);
+      expect((await tap(`${placement.code}/a/nonsense`)).status).toBe(204);
+      expect((await tap(`nope1234/a/call`)).status).toBe(204);
+      await Promise.all(waits);
+      expect(points.map((x) => `${x.event}:${x.action}`)).toEqual(["action:redeem", "action:website"]);
+      expect(points.every((x) => x.placementId === placementId && !x.bot)).toBe(true);
+    });
+    it("marks every button a page reports, gives the offer a staff 'used' button, and ships a script that parses", () => {
+      const offer = renderPage(parsePage(OFFER).page);
+      expect(offer).toContain('id="redeem"'); expect(offer).toContain('data-act="website"'); expect(offer).toContain('data-act="save"');
+      expect(renderPage(parsePage(CALL).page).match(/data-act="call"/g)).toHaveLength(2);
+      expect(renderPage(parsePage(EVENT).page)).toMatch(/data-act="directions"[\s\S]*data-act="tickets"/);
+      expect(renderPage(parsePage(APP).page).match(/data-act="app"/g)).toHaveLength(2);
+      const script = /<script>([\s\S]*)<\/script>/.exec(offer)![1]!;
+      expect(() => new Function(script)).not.toThrow();
+      expect(script).toContain("/^\\/[A-Za-z0-9]{4,16}$/");
+    });
+  });
+
   describe("contact form", () => {
     async function setup() {
       const w = world();

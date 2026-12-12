@@ -10,7 +10,7 @@ const count = (c: Count) => (typeof c === "number" ? num(c) : "under 5");
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const tapsTotal = (s: Summary) => Object.values(s.total.taps).reduce((a, b) => a + b, 0);
 const MEDIA_NAMES: Record<string, string> = { tv: "TV", print: "Print", ooh: "Billboards", other: "Other" };
-const TAP_NAMES: Record<string, string> = { directions: "Directions", call: "Call", order: "Order", book: "Book", menu: "Menu", website: "Website", buy: "Buy", learn: "Learn", save: "Save" };
+const TAP_NAMES: Record<string, string> = { directions: "Directions", call: "Call", order: "Order", book: "Book", menu: "Menu", website: "Website", buy: "Buy", learn: "Learn", save: "Save or share", tickets: "Get tickets", watch: "Watch", app: "App store", redeem: "Marked used at the counter" };
 
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (

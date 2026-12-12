@@ -24,12 +24,16 @@ img{display:block;width:100%;height:100%;object-fit:cover}h1,p{margin:0}a{color:
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.btn:active{transform:none}}`;
 
 // Share sheet where the phone has one, else copy the link. Dates become the visitor's own.
-const SCRIPT = `<script>(function(){var b=document.getElementById("share");if(b)b.addEventListener("click",function(){var u=location.href.split("?")[0];if(navigator.share){navigator.share({title:document.title,url:u}).catch(function(){})}else if(navigator.clipboard){navigator.clipboard.writeText(u).then(function(){b.textContent="Link copied"})}});
+const SCRIPT = `<script>(function(){var live=location.protocol==="https:"&&/^\\/[A-Za-z0-9]{4,16}$/.test(location.pathname);
+document.addEventListener("click",function(e){var t=e.target&&e.target.closest?e.target.closest("[data-act]"):null;if(t&&live&&navigator.sendBeacon)navigator.sendBeacon(location.pathname+"/a/"+t.getAttribute("data-act"))},true);
+var r=document.getElementById("redeem"),k="used:"+location.pathname;function used(at){var d=new Date(at);r.disabled=true;r.textContent="Used "+(isNaN(d)?"":d.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}));r.parentNode.className+=" isused"}
+if(r){try{var u=localStorage.getItem(k);if(u)used(u)}catch(e){}r.addEventListener("click",function(){var n=new Date().toISOString();try{localStorage.setItem(k,n)}catch(e){}used(n)})}
+var b=document.getElementById("share");if(b)b.addEventListener("click",function(){var u=location.href.split("?")[0];if(navigator.share){navigator.share({title:document.title,url:u}).catch(function(){})}else if(navigator.clipboard){navigator.clipboard.writeText(u).then(function(){b.textContent="Link copied"}).catch(function(){window.prompt("Copy this link",u)})}});
 var os=/iPhone|iPad|iPod/.test(navigator.userAgent)?"ios":/Android/.test(navigator.userAgent)?"android":"",st=document.querySelectorAll("[data-os]");if(os&&st.length>1)[].forEach.call(st,function(x){if(x.getAttribute("data-os")!==os)x.style.display="none"});
 [].forEach.call(document.querySelectorAll("time[datetime]"),function(t){var d=new Date(t.getAttribute("datetime"));if(!isNaN(d))t.textContent=d.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})})})();</script>`;
 
-const share = `<button id="share" class="btn quiet" type="button">Save or share this</button>`;
-const link = (p: PageModel) => (p.linkUrl ? `<a class="btn quiet" href="${esc(p.linkUrl)}" rel="noopener">${esc(p.linkLabel ?? "Visit our site")}</a>` : "");
+const share = `<button id="share" class="btn quiet" type="button" data-act="save">Save or share this</button>`;
+const link = (p: PageModel) => (p.linkUrl ? `<a class="btn quiet" data-act="website" href="${esc(p.linkUrl)}" rel="noopener">${esc(p.linkLabel ?? "Visit our site")}</a>` : "");
 const photo = (p: PageModel) => (p.photoUrl ? `<img src="${esc(p.photoUrl)}" alt="${esc(p.photoAlt ?? "")}" fetchpriority="high" decoding="async">` : "");
 
 /** Offer or coupon: warm paper, a serif headline, and a ticket with the code to show at the counter. */
@@ -46,9 +50,11 @@ main{padding:26px 20px 36px}h1{font-family:"Iowan Old Style","Palatino Linotype"
 .ticket small{display:block;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--a)}
 .code{margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;font-size:clamp(30px,10.5vw,44px);letter-spacing:.12em;line-height:1.1;overflow-wrap:anywhere}
 .rule{margin:18px -20px 14px;border:0;border-top:2px dashed #d9d0bf}.good{font-size:15px;color:#4a443b}.good b{color:#1d1a16}
+.used{display:block;margin:14px auto 0;min-height:44px;padding:0 18px;border:1.5px solid #d9d0bf;border-radius:999px;background:none;color:#4a443b;font:inherit;font-size:14px;font-weight:650;cursor:pointer}.used[disabled]{border-color:transparent;color:#1d1a16;cursor:default}.isused .code{opacity:.35;text-decoration:line-through}
 .terms{margin-top:14px;font-size:13px;line-height:1.45;color:#6b6457}.acts{display:grid;gap:10px;margin-top:22px}`;
   const ticket = p.code || p.ends || p.terms ? `<section class="ticket" aria-label="Your offer">
 ${p.code ? `<small>Show this at the counter</small><p class="code">${esc(p.code)}</p>` : `<small>Mention this offer when you order</small>`}
+<button id="redeem" class="used" type="button" data-act="redeem">Staff: tap when used</button>
 ${p.ends ? `<hr class="rule"><p class="good">Good through <b><time datetime="${esc(p.ends)}">${dayUtc(p.ends)}</time></b></p>` : ""}
 </section>` : "";
   const body = `<div class="wrap${p.photoUrl ? "" : " nophoto"}">
@@ -77,15 +83,17 @@ h1{margin-top:10px;font-weight:800;font-size:clamp(32px,9.4vw,44px);line-height:
   const body = `<div class="wrap">
 ${p.photoUrl ? `<div class="hero">${photo(p)}</div>` : ""}<div class="bar"></div>
 <main><p class="who">${esc(p.business)}</p><h1>${esc(p.headline)}</h1>${p.body ? `<div class="body">${para(p.body)}</div>` : ""}
-<a class="num" href="tel:${esc(dial)}">${esc(displayPhone(dial))}</a>${p.hours ? `<p class="hours">${esc(p.hours)}</p>` : ""}
+<a class="num" data-act="call" href="tel:${esc(dial)}">${esc(displayPhone(dial))}</a>${p.hours ? `<p class="hours">${esc(p.hours)}</p>` : ""}
 <div class="acts">${link(p)}${share}</div></main></div>
-<div class="dock"><a class="btn" href="tel:${esc(dial)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.2 15.2 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.58 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02z"/></svg>Call now</a></div>`;
+<div class="dock"><a class="btn" data-act="call" href="tel:${esc(dial)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.2 15.2 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.58 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02z"/></svg>Call now</a></div>`;
   return { css, body };
 }
 
 const SANS = `ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
 const SERIF = `"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif`;
-const main = (p: PageModel, cls = "btn") => (p.actionUrl ? `<a class="${cls}" href="${esc(p.actionUrl)}" rel="noopener">${esc(p.actionLabel ?? "Continue")}</a>` : "");
+/** What a tap on the main button is counted as. */
+const ACT: Partial<Record<PageModel["type"], string>> = { book: "book", event: "tickets", shop: "buy", video: "watch" };
+const main = (p: PageModel, cls = "btn") => (p.actionUrl ? `<a class="${cls}" data-act="${ACT[p.type] ?? "website"}" href="${esc(p.actionUrl)}" rel="noopener">${esc(p.actionLabel ?? "Continue")}</a>` : "");
 const dock = (inner: string) => (inner ? `<div class="dock">${inner}</div>` : "");
 const DOCK = (bg: string) => `.dock{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(0deg,${bg} 62%,transparent)}.dock .btn{max-width:448px;margin:0 auto;min-height:60px;font-size:19px}`;
 
@@ -100,7 +108,7 @@ h1{margin-top:14px;font-family:${SERIF};font-weight:500;font-size:clamp(36px,10.
 main{padding:26px 22px 30px}.body{font-size:17px;color:#4b4f47}.body p+p{margin-top:.8em}
 .facts{margin:22px 0 0;padding:0;list-style:none;border-top:1px solid #dcd6c8}.facts li{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #dcd6c8;font-size:16px}
 .facts span{color:#6d7066}.facts a,.facts b{font-weight:600;text-align:right;text-decoration:none}.acts{display:grid;gap:10px;margin-top:22px}${DOCK("#f6f3ec")}`;
-  const facts = [p.hours ? `<li><span>Open</span><b>${esc(p.hours)}</b></li>` : "", p.phone ? `<li><span>Or call</span><a href="tel:${esc(p.phone)}">${esc(displayPhone(p.phone))}</a></li>` : ""].join("");
+  const facts = [p.hours ? `<li><span>Open</span><b>${esc(p.hours)}</b></li>` : "", p.phone ? `<li><span>Or call</span><a data-act="call" href="tel:${esc(p.phone)}">${esc(displayPhone(p.phone))}</a></li>` : ""].join("");
   const body = `<div class="wrap"><header class="hero">${photo(p)}<p class="who">${esc(p.business)}</p><h1>${esc(p.headline)}</h1></header>
 <main>${p.body ? `<div class="body">${para(p.body)}</div>` : ""}${facts ? `<ul class="facts">${facts}</ul>` : ""}
 <div class="acts">${link(p)}${share}</div></main></div>${dock(main(p))}`;
@@ -135,7 +143,7 @@ main{padding:24px 22px 30px}h1{font-weight:900;font-size:clamp(36px,11vw,52px);l
 ${when ? `<p class="date"><b>${esc(when.day)}</b><span>${esc(when.month)}</span></p><p class="line">${esc(when.line)}</p>` : ""}</header>
 ${p.photoUrl ? `<div class="pic">${photo(p)}</div>` : ""}
 <main><h1>${esc(p.headline)}</h1>${p.body ? `<div class="body">${para(p.body)}</div>` : ""}
-${where ? `<a class="where" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(where)}" rel="noopener"><small>Where</small><b>${esc(p.venue ?? p.address ?? "")}</b>${p.venue && p.address ? `<span>${esc(p.address)}</span>` : ""}<i>Get directions</i></a>` : ""}
+${where ? `<a class="where" data-act="directions" href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(where)}" rel="noopener"><small>Where</small><b>${esc(p.venue ?? p.address ?? "")}</b>${p.venue && p.address ? `<span>${esc(p.address)}</span>` : ""}<i>Get directions</i></a>` : ""}
 <div class="acts">${link(p)}${share}</div></main></div>${dock(main(p))}`;
   return { css, body };
 }
@@ -167,7 +175,7 @@ function video(p: PageModel): { css: string; body: string } {
 main{padding:22px 20px 36px}h1{font-weight:750;font-size:clamp(28px,8.2vw,38px);line-height:1.08;letter-spacing:-.02em;text-wrap:balance}
 .body{margin-top:12px;font-size:17px;color:#b9bfc9}.body p+p{margin-top:.8em}.acts{display:grid;gap:10px;margin-top:24px}.quiet{color:#eef0f3}`;
   const body = `<div class="wrap"><p class="who">${esc(p.business)}</p>
-<a class="frame" href="${esc(p.actionUrl ?? "")}" rel="noopener" aria-label="${esc(p.actionLabel ?? "Watch now")}: ${esc(p.headline)}">${photo(p)}<span class="play"></span>${p.runtime ? `<span class="run">${esc(p.runtime)}</span>` : ""}</a>
+<a class="frame" data-act="watch" href="${esc(p.actionUrl ?? "")}" rel="noopener" aria-label="${esc(p.actionLabel ?? "Watch now")}: ${esc(p.headline)}">${photo(p)}<span class="play"></span>${p.runtime ? `<span class="run">${esc(p.runtime)}</span>` : ""}</a>
 <main><h1>${esc(p.headline)}</h1>${p.body ? `<div class="body">${para(p.body)}</div>` : ""}
 <div class="acts">${main(p)}${link(p)}${share}</div></main></div>`;
   return { css, body };
@@ -183,8 +191,8 @@ main{padding:56px 24px 40px}.icon{width:112px;height:112px;margin:0 auto;border-
 .store small{font-size:12px;font-weight:500;opacity:.8}.store b{font-size:19px}.acts{display:grid;gap:10px;margin-top:10px}`;
   const body = `<div class="wrap"><main><div class="icon">${photo(p)}</div><p class="who">${esc(p.business)}</p><h1>${esc(p.headline)}</h1>
 ${p.body ? `<div class="body">${para(p.body)}</div>` : ""}<div class="stores">
-${p.iosUrl ? `<a class="btn store" data-os="ios" href="${esc(p.iosUrl)}" rel="noopener"><small>Download on the</small><b>App Store</b></a>` : ""}
-${p.androidUrl ? `<a class="btn store" data-os="android" href="${esc(p.androidUrl)}" rel="noopener"><small>Get it on</small><b>Google Play</b></a>` : ""}</div>
+${p.iosUrl ? `<a class="btn store" data-os="ios" data-act="app" href="${esc(p.iosUrl)}" rel="noopener"><small>Download on the</small><b>App Store</b></a>` : ""}
+${p.androidUrl ? `<a class="btn store" data-os="android" data-act="app" href="${esc(p.androidUrl)}" rel="noopener"><small>Get it on</small><b>Google Play</b></a>` : ""}</div>
 <div class="acts">${link(p)}${share}</div></main></div>`;
   return { css, body };
 }
