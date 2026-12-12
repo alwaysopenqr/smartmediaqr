@@ -36,7 +36,9 @@ export async function getHome() {
   const session = await currentSession();
   // The front page's "try it" code: a real code for a sample moment, drawn here so the page ships no QR library.
   const code = typeof env.DEMO_CODE === "string" && /^[A-Za-z0-9]{4,12}$/.test(env.DEMO_CODE) ? env.DEMO_CODE : "";
-  const demo = code ? await (async () => {
+  // Shown only while that code is really published: a sample that opens the default page is worse than no sample.
+  const published = code ? await env.CODES.get(`p:${code}`, { cacheTtl: 300 }).catch(() => null) : null;
+  const demo = published ? await (async () => {
     const [{ buildMatrix }, { toSvg }] = await Promise.all([import("../../qr/matrix"), import("../../qr/render")]);
     const url = `${env.SCAN_BASE_URL}/${code}`;
     return { url, svg: toSvg(buildMatrix(url, "tv")) };
