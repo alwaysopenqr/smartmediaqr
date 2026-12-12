@@ -55,6 +55,26 @@ export function rememberAccount(id: string) {
   setCookie(ACCOUNT_COOKIE, id, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
 }
 
+/** An invitation link opened while signed out: remembered so sign-in can carry on to it. */
+const JOIN_COOKIE = "smqr_join";
+export function rememberJoin(token: string) {
+  const secure = new URL(getRequest().url).protocol === "https:";
+  setCookie(JOIN_COOKIE, token, { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 });
+}
+export function pendingJoin(): string | undefined {
+  const v = getCookies()[JOIN_COOKIE];
+  return v && /^[A-Za-z0-9_-]{24,64}$/.test(v) ? v : undefined;
+}
+export function forgetJoin() {
+  const secure = new URL(getRequest().url).protocol === "https:";
+  setCookie(JOIN_COOKIE, "", { httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 0 });
+}
+/** What an invitation link says before sign-in: no session. The token is checked by the service. */
+export async function invitePreview(token: unknown) {
+  if (!hasDatabase() && !localMode()) throw new NoDatabaseError("The database is not connected yet.");
+  return Service.invitePreview(database(), token);
+}
+
 export async function currentSession(): Promise<Session | null> {
   if (localMode()) return { userId: "00000000-0000-4000-8000-000000000001", email: "local@smartmediaqr.test", accountId: chosenAccount() };
   if (!hasDatabase()) return null;

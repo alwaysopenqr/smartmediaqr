@@ -67,7 +67,12 @@ export async function finishSignIn(input: unknown) {
   const code = str(data.code);
   if (code && hasDatabase()) {
     const { error } = await authClient().auth.exchangeCodeForSession(code);
-    if (!error) throw redirect({ to: "/app" });
+    if (!error) {
+      // Signed in from an invitation link: carry on to it.
+      const join = (await import("./context")).pendingJoin();
+      if (join) throw redirect({ to: "/join/$token", params: { token: join } });
+      throw redirect({ to: "/app" });
+    }
   }
   throw redirect({ to: "/", search: { error: "link" } });
 }
@@ -79,7 +84,7 @@ export async function signOut() {
 
 export const getCampaigns = () => { return read(async () => {
   const s = await service();
-  return { ...(await s.listCampaigns()), workspaces: await s.workspaces(), tokens: await s.listApiTokens(), apiBase: `${(await import("./context")).origin()}/api/v1` };
+  return { ...(await s.listCampaigns()), workspaces: await s.workspaces(), team: await s.team().catch((e) => { console.error("team unavailable", e instanceof Error ? e.message.slice(0, 200) : "unknown"); return null; }), tokens: await s.listApiTokens(), apiBase: `${(await import("./context")).origin()}/api/v1` };
 }); };
 export const switchAccount = (input: unknown) => { const data = obj(input); return write(async () => {
   const id = await (await service()).switchTo(data.id);
@@ -90,6 +95,25 @@ export const switchAccount = (input: unknown) => { const data = obj(input); retu
 export const createClient = (input: unknown) => { const data = obj(input); return write(async () => {
   const account = await (await service()).createClient(data.name);
   (await import("./context")).rememberAccount(account.id);
+  return null;
+}); };
+export const createInvite = (input: unknown) => { const data = obj(input); return write(async () => (await service()).createInvite(data.role)); };
+export const removeInvite = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).removeInvite(data.id); return null; }); };
+/** The invitation page. Signed out, the link is remembered so that signing in carries on to it. */
+export const getInvite = async (input: unknown) => {
+  const token = str(obj(input).token);
+  const ctx = await import("./context");
+  try {
+    const invite = await ctx.invitePreview(token);
+    const session = await currentSession();
+    if (!session && invite.state === "open") ctx.rememberJoin(token);
+    return { invite, signedIn: !!session, email: session?.email ?? "", database: hasDatabase() || localMode(), google: env.GOOGLE_SIGNIN === "on" };
+  } catch (e) { if (e instanceof NotFoundError || e instanceof NoDatabaseError) throw notFound(); throw e; }
+};
+/** Joins and switches to that workspace, so the next screen is the one they were invited to. */
+export const acceptInvite = (input: unknown) => { const data = obj(input); return write(async () => {
+  const id = await (await service()).acceptInvite(data.token);
+  const ctx = await import("./context"); ctx.rememberAccount(id); ctx.forgetJoin();
   return null;
 }); };
 export const renameWorkspace = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).renameWorkspace(data.id, data.name); return null; }); };

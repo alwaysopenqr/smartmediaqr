@@ -36,6 +36,9 @@ export class ForbiddenError extends Error {}
 export interface Session { userId: string; email: string; /** The workspace the person last switched to, if any. */ accountId?: string }
 export interface Workspace { id: string; name: string; role: Role; client: boolean; current: boolean }
 export const WORKSPACES = { maxClients: 200 } as const;
+export const INVITES = { days: 7, maxOpen: 50 } as const;
+export interface TeamInvite { id: string; role: "editor" | "viewer"; createdAt: string; expiresAt: string; state: "open" | "expired" | "joined"; /** Only while the link can still be used. */ token: string | null; joinedEmail: string | null; joinedAt: string | null }
+export interface InvitePreview { workspace: string; role: "editor" | "viewer"; state: "open" | "expired" | "used" }
 
 export type OperatorLive = ReturnType<typeof operatorState>;
 /** How the app reaches a channel on the scan Worker. The write key travels only here, server to server. */
@@ -136,6 +139,60 @@ export class Service {
     if (clients.some((m) => m.account.name.toLowerCase() === name.toLowerCase())) throw new InputError("You already have a client with that name.");
     if (clients.length >= WORKSPACES.maxClients) throw new InputError("That is the most clients one account holds for now.");
     return this.db.createClientAccount(name, home.account.id, this.session.userId);
+  }
+
+  private async ownedWorkspace(): Promise<Account> {
+    const { account, role } = await this.account();
+    if (role !== "owner") throw new ForbiddenError("Only the owner can manage who has access.");
+    return account;
+  }
+  /** Who has been invited to the workspace on screen, and who joined. Owners only; others get null. */
+  async team(now = new Date()): Promise<TeamInvite[] | null> {
+    const { account, role } = await this.account();
+    if (role !== "owner") return null;
+    return (await this.db.invitationsByAccount(account.id)).map((i) => {
+      const state = i.accepted_by ? "joined" as const : Date.parse(i.expires_at) <= now.getTime() ? "expired" as const : "open" as const;
+      return { id: i.id, role: i.role, createdAt: i.created_at, expiresAt: i.expires_at, state, token: state === "open" ? i.token : null, joinedEmail: i.accepted_email, joinedAt: i.accepted_at };
+    });
+  }
+  /** A link the owner sends themselves. It lets one person join the workspace on screen, once, within seven days. */
+  async createInvite(roleInput: unknown, now = new Date()): Promise<{ token: string }> {
+    const account = await this.ownedWorkspace();
+    if (roleInput !== "editor" && roleInput !== "viewer") throw new InputError("Choose whether they can edit or only view.");
+    const open = (await this.db.invitationsByAccount(account.id)).filter((i) => !i.accepted_by && Date.parse(i.expires_at) > now.getTime());
+    if (open.length >= INVITES.maxOpen) throw new InputError("That is the most open invitations one workspace holds. Remove one you no longer need.");
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
+    await this.db.createInvitation({ account_id: account.id, role: roleInput, token, created_by: this.session.userId, expires_at: new Date(now.getTime() + INVITES.days * 86_400_000).toISOString() });
+    return { token };
+  }
+  /** Takes an invitation back. If someone already joined with it, they lose access to this workspace. */
+  async removeInvite(id: unknown): Promise<void> {
+    const account = await this.ownedWorkspace();
+    const invite = typeof id === "string" ? (await this.db.invitationsByAccount(account.id)).find((i) => i.id === id) : undefined;
+    if (!invite) throw new NotFoundError("Not found.");
+    // Never the person doing the removing: an owner cannot lock themselves out this way.
+    if (invite.accepted_by && invite.accepted_by !== this.session.userId) await this.db.removeMember(account.id, invite.accepted_by);
+    await this.db.deleteInvitation(invite.id, account.id);
+  }
+  /** What an invitation link says before anyone signs in: the workspace's name and the role, nothing else. */
+  static async invitePreview(db: Db, token: unknown, now = new Date()): Promise<InvitePreview> {
+    const invite = typeof token === "string" && /^[A-Za-z0-9_-]{24,64}$/.test(token) ? await db.invitationByToken(token) : null;
+    const account = invite ? await db.account(invite.account_id) : null;
+    if (!invite || !account) throw new NotFoundError("Not found.");
+    return { workspace: account.name, role: invite.role, state: invite.accepted_by ? "used" : Date.parse(invite.expires_at) <= now.getTime() ? "expired" : "open" };
+  }
+  /** Joins the workspace. Returns its id so the caller can switch to it. Using your own link twice is harmless. */
+  async acceptInvite(token: unknown, now = new Date()): Promise<string> {
+    const invite = typeof token === "string" && /^[A-Za-z0-9_-]{24,64}$/.test(token) ? await this.db.invitationByToken(token) : null;
+    if (!invite) throw new NotFoundError("Not found.");
+    const mine = await this.db.memberships(this.session.userId);
+    if (invite.accepted_by === this.session.userId || mine.some((m) => m.account.id === invite.account_id)) return invite.account_id;
+    if (invite.accepted_by) throw new InputError("This invitation was already used. Ask for a new one.");
+    if (Date.parse(invite.expires_at) <= now.getTime()) throw new InputError("This invitation has expired. Ask for a new one.");
+    if (!(await this.db.acceptInvitation(invite.id, this.session.userId, this.session.email.slice(0, 320), now.toISOString()))) throw new InputError("This invitation was already used. Ask for a new one.");
+    await this.db.addMember(invite.account_id, this.session.userId, invite.role);
+    return invite.account_id;
   }
 
   /** Renames a workspace the person owns: their own or a client. Codes, pages and results are untouched. */
