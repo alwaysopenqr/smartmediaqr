@@ -1,4 +1,5 @@
 import { useServerFn } from "@tanstack/react-start";
+import { PhotoUpload } from "./photo-upload";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { DEFAULT_ACCENT, PAGE, PAGE_TYPES, PAGE_TYPE_LABEL, parsePage, type PageModel, type PageType } from "../../pages/model";
 import { renderPage } from "../../pages/render";
@@ -158,7 +159,11 @@ export function PageEditor({ scope, id, saved, accountName, canEdit, crumbs, tit
                 <Field id="pg-android" label="Google Play address" value={draft.androidUrl} onChange={set("androidUrl")} max={2000} placeholder="play.google.com/store/apps/…" inputMode="url" />
               </div>
             )}
-            <Field id="pg-photo" label={draft.type === "app" ? "Your app icon, by web address (optional)" : draft.type === "video" ? "A still from the video, by web address (optional)" : "Your photo, by web address (optional)"} value={draft.photoUrl} onChange={set("photoUrl")} max={2000} placeholder="https://yourbusiness.com/photo.jpg" inputMode="url" />
+            <div>
+              <p className="label">{draft.type === "app" ? "Your app icon (optional)" : draft.type === "video" ? "A still from the video (optional)" : "Your photo (optional)"}</p>
+              <PhotoUpload has={!!draft.photoUrl.trim()} onUploaded={(url) => set("photoUrl")({ target: { value: url } })} />
+            </div>
+            <Field id="pg-photo" label="Or paste its web address" value={draft.photoUrl} onChange={set("photoUrl")} max={2000} placeholder="https://yourbusiness.com/photo.jpg" inputMode="url" />
             {draft.photoUrl.trim() && <Field id="pg-alt" label="What the photo shows" value={draft.photoAlt} onChange={set("photoAlt")} max={PAGE.alt} />}
             <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto]">
               <Field id="pg-link" label="A button to your site (optional)" value={draft.linkUrl} onChange={set("linkUrl")} max={2000} placeholder="yourbusiness.com/menu" inputMode="url" />
