@@ -19,6 +19,6 @@
   ],
   "vars": {
     "SCAN_BASE_URL": "https://smartmediaqr-scan-staging.calm-snow-089c.workers.dev",
-    "DEMO_CODE": "SOUPtv1"
+    "DEMO_CODE": "XLBtv1"
   }
 }
