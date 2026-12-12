@@ -563,6 +563,12 @@ export class Service {
     }
     return [...by.values()];
   }
+  /** The workspace a photo upload belongs to. Owners and editors only. */
+  async photoWorkspace(): Promise<string> {
+    const { account } = await this.account();
+    await this.can(account.id, true);
+    return account.id;
+  }
   async deleteLead(placementId: string, leadId: string): Promise<void> {
     const { placement, account } = await this.placement(placementId);
     await this.can(account.id, true);

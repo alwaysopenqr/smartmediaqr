@@ -5,6 +5,7 @@ import { env as workerEnv } from "cloudflare:workers";
 import { MemoryDb, type Db } from "../../lib/db";
 import { SupabaseDb } from "../../lib/db-supabase";
 import { httpLiveGateway } from "../../lib/live-gateway";
+import { PHOTO_BUCKET } from "../../lib/photos";
 import { Service, type Session } from "../../lib/service";
 
 export interface AppEnv {
@@ -110,6 +111,15 @@ export async function service(): Promise<Service> {
   // Counts are read over a private service binding; without it the results screen says they are unavailable.
   const tally = tallyGateway();
   return new Service(db, { put: (k, v) => env.CODES.put(k, v), delete: (k) => env.CODES.delete(k) }, session, live, tally);
+}
+
+/** Keeps an uploaded photo and returns its public address. Null where no storage is connected (local dev). */
+export async function storePhoto(path: string, bytes: Uint8Array, type: string): Promise<string | null> {
+  if (!hasDatabase()) return null;
+  const sb = createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error } = await sb.storage.from(PHOTO_BUCKET).upload(path, bytes, { contentType: type, cacheControl: "31536000", upsert: false });
+  if (error) throw new Error(`photo storage: ${error.message.slice(0, 160)}`);
+  return `${env.SUPABASE_URL!.replace(/\/$/, "")}/storage/v1/object/public/${PHOTO_BUCKET}/${path}`;
 }
 
 export const origin = () => new URL(getRequest().url).origin;
