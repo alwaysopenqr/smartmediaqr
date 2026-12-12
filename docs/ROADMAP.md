@@ -100,4 +100,5 @@ contacting creators or merchants, anything in StorefrontQR.
 - [x] A landing page as a campaign's evergreen or the account default (`/app/cpage/$id`, `/app/apage`, one shared editor). A fallback never ends: an event page is refused there with a reason, and an offer there has no last day. A contact form served as a fallback still files each entry under the code that was scanned.
 - [x] The shared report shows the TV airing comparison (read-only, the same component as the dashboard; no upload or remove controls).
 - [x] Front page: what the product is, a scannable sample code in a mock video frame (`DEMO_CODE`), how it works, where codes go and what a scan opens, with sign-in kept on the same page. Staging only; no pricing, no customer claims. Not graded 96+ (no photography yet).
+- [x] Rename a workspace (your own or a client) from the Clients panel. Owners only; a name another client already has is refused. Removing a client is not built.
 - [ ] Landing pages still to do: tell the advertiser when someone sends the form (needs an email provider); photo upload; real-phone check and 96+ grading with real photos.

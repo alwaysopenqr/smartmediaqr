@@ -90,6 +90,7 @@ export const createClient = (input: unknown) => { const data = obj(input); retur
   (await import("./context")).rememberAccount(account.id);
   return null;
 }); };
+export const renameWorkspace = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).renameWorkspace(data.id, data.name); return null; }); };
 
 export const createToken = (input: unknown) => { const data = obj(input); return write(async () => (await service()).createApiToken(str(data.name), data.scopes)); };
 export const revokeToken = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).revokeApiToken(str(data.id)); return null; }); };
