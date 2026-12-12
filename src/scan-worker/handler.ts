@@ -215,6 +215,20 @@ async function momentAction(req: Request, env: Env, ctx: ExecutionContext, code:
   return safe ? new Response(null, { status: 302, headers: { location: safe, "cache-control": "no-store" } }) : home();
 }
 
+/** Buttons a landing page reports a tap on. Anything else is ignored. */
+const PAGE_TAPS = new Set(["call", "website", "save", "directions", "book", "tickets", "buy", "watch", "app", "redeem"]);
+/** A tap on a landing page's button, sent by the page after the fact. Always answers at once; counting never blocks. */
+function pageTap(req: Request, env: Env, ctx: ExecutionContext, code: string, action: string): Response {
+  if (PAGE_TAPS.has(action)) {
+    ctx.waitUntil((async () => {
+      const dest = await env.CODES.get<StoredDestination>(`p:${code}`, { type: "json", cacheTtl: KV_CACHE_TTL });
+      if (!dest || dest.kind === "moment" || !dest.campaignId) return;
+      await logScan(req, env, code, dest, "placement", { event: "action", momentId: "", entry: "", market: "", marketHow: "", view: "page", resultId: "", action });
+    })().catch(() => {}));
+  }
+  return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+}
+
 /**
  * A contact form on a landing page posts to the code's own address. This Worker holds no database, so the
  * browser is sent on (307 keeps the form) to the app, named by placement. Anything else goes back to the page.
@@ -240,7 +254,11 @@ export default {
     // Live overlay routes are apart from the scan path: a code is never "live".
     if (req.url.includes("/live/")) { const live = await handleLive(req, env); if (live) return live; }
     const path = new URL(req.url).pathname;
-    if (req.method === "POST") return leadPost(env, path);
+    if (req.method === "POST") {
+      const tap = /^\/([A-Za-z0-9]{4,16})\/a\/([a-z]{3,12})$/.exec(path);
+      if (tap) return pageTap(req, env, ctx, tap[1]!, tap[2]!);
+      return leadPost(env, path);
+    }
     if (req.method !== "GET" && !head) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
     if (path === "/" && env.SITE_URL && safeUrl(env.SITE_URL)) return Response.redirect(safeUrl(env.SITE_URL)!, 302);
     if (path === "/favicon.ico" || path === "/robots.txt") {
