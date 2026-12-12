@@ -19,6 +19,7 @@ export class ConflictError extends Error {}
 /** One per campaign. `write_key` never leaves the server. */
 export interface LiveChannel { id: string; account_id: string; campaign_id: string; read_key: string; write_key: string; created_by: string | null; created_at: string }
 
+export interface Lead { id: string; account_id: string; campaign_id: string; placement_id: string; name: string; phone: string | null; email: string | null; message: string | null; created_at: string }
 export interface ReportLink { id: string; account_id: string; campaign_id: string; token: string; created_by: string | null; created_at: string }
 
 export interface Db {
@@ -62,6 +63,13 @@ export interface Db {
   /** One link per campaign: a second create returns the first. */
   createReportLink(row: Pick<ReportLink, "account_id" | "campaign_id" | "token" | "created_by">): Promise<ReportLink>;
   deleteReportLink(campaignId: string): Promise<void>;
+  /** People who filled in a lead form. Newest first. */
+  createLead(row: Omit<Lead, "id" | "created_at">): Promise<void>;
+  leadsByPlacement(placementId: string, limit: number): Promise<Lead[]>;
+  countLeadsSince(placementId: string, since: string): Promise<number>;
+  deleteLead(id: string, placementId: string): Promise<void>;
+  /** Retention: remove every lead older than this. */
+  purgeLeads(before: string): Promise<void>;
   /** The stored answer for a retried request, if this token already made it. */
   apiReplay(tokenId: string, key: string): Promise<{ status: number; body: unknown; fingerprint: string } | null>;
   saveApiReplay(tokenId: string, key: string, fingerprint: string, status: number, body: unknown): Promise<void>;
@@ -229,6 +237,12 @@ export class MemoryDb implements Db {
     const made = { ...row, id: crypto.randomUUID(), created_at: this.now() }; this.reportLinks.push(made); return made;
   }
   async deleteReportLink(campaignId: string) { this.reportLinks = this.reportLinks.filter((r) => r.campaign_id !== campaignId); }
+  leads: Lead[] = [];
+  async createLead(row: Omit<Lead, "id" | "created_at">) { this.leads.push({ ...row, id: crypto.randomUUID(), created_at: this.now() }); }
+  async leadsByPlacement(placementId: string, limit: number) { return this.leads.filter((l) => l.placement_id === placementId).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit); }
+  async countLeadsSince(placementId: string, since: string) { return this.leads.filter((l) => l.placement_id === placementId && l.created_at >= since).length; }
+  async deleteLead(id: string, placementId: string) { this.leads = this.leads.filter((l) => !(l.id === id && l.placement_id === placementId)); }
+  async purgeLeads(before: string) { this.leads = this.leads.filter((l) => l.created_at >= before); }
 
   outcomeRows: Outcome[] = [];
   async recordOutcome(o: Omit<Outcome, "id" | "created_at">) {

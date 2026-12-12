@@ -189,13 +189,54 @@ ${p.androidUrl ? `<a class="btn store" data-os="android" href="${esc(p.androidUr
   return { css, body };
 }
 
-const LOOKS = { offer, call, book, event, shop, video, app } as const;
-const THEME = { offer: "#f4eee2", call: "#0e1116", book: "#20231f", event: "#111111", shop: "#ffffff", video: "#050608", app: "#ffffff" } as const;
+const LEAD_CSS = `body{background:color-mix(in srgb,var(--a) 9%,#f6f7f9);color:#15181e;font-family:${SANS}}
+.band{height:6px;background:var(--a)}.pic{aspect-ratio:16/9;max-height:34vh;width:100%;overflow:hidden}
+main{padding:26px 20px 40px}.who{font-size:13px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#596070}
+h1{margin-top:10px;font-weight:800;font-size:clamp(30px,8.6vw,40px);line-height:1.06;letter-spacing:-.022em;text-wrap:balance}
+.body{margin-top:12px;font-size:17px;color:#444a57}.body p+p{margin-top:.8em}
+.card{margin-top:24px;padding:20px 18px 18px;background:#fff;border-radius:22px;box-shadow:0 1px 0 rgba(21,24,30,.06),0 18px 40px -24px rgba(21,24,30,.4)}
+.card label{display:block;margin-top:14px;font-size:14px;font-weight:650;color:#2b303a}.card label:first-child{margin-top:0}.card label i{font-style:normal;font-weight:500;color:#6b7180}
+.in{display:block;width:100%;margin-top:6px;min-height:54px;padding:12px 14px;border:1.5px solid #cfd4dc;border-radius:14px;background:#fff;color:inherit;font:inherit;font-size:17px;-webkit-appearance:none;appearance:none}
+textarea.in{min-height:96px;resize:vertical}.in:focus{outline:0;border-color:var(--a);box-shadow:0 0 0 3px color-mix(in srgb,var(--a) 28%,transparent)}
+.card .btn{width:100%;margin-top:18px}.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.fine{margin-top:12px;font-size:13px;line-height:1.45;color:#6b7180;text-align:center}.acts{display:grid;gap:10px;margin-top:20px}
+.done{margin-top:24px;padding:26px 20px;background:#fff;border-radius:22px;text-align:center}.done b{display:block;font-size:22px;letter-spacing:-.01em}.done p{margin-top:8px;font-size:16px;color:#444a57}
+.tick{width:56px;height:56px;margin:0 auto 14px;border-radius:50%;background:var(--a);color:var(--on);display:grid;place-items:center}`;
+const leadTop = (p: PageModel) => `<div class="band"></div>${p.photoUrl ? `<div class="pic">${photo(p)}</div>` : ""}<main><p class="who">${esc(p.business)}</p>`;
+
+/** Contact form: a calm sheet of paper. Three fields, one button, and a plain line about what happens to the details. */
+function lead(p: PageModel): { css: string; body: string } {
+  const body = `<div class="wrap">${leadTop(p)}<h1>${esc(p.headline)}</h1>${p.body ? `<div class="body">${para(p.body)}</div>` : ""}
+<form class="card" method="post" action="">
+<label for="f-name">Your name</label><input class="in" id="f-name" name="name" autocomplete="name" maxlength="80" required>
+<label for="f-phone">Phone</label><input class="in" id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" required>
+<label for="f-email">Email <i>(optional)</i></label><input class="in" id="f-email" name="email" type="email" autocomplete="email" maxlength="200">
+${p.ask ? `<label for="f-msg">${esc(p.ask)} <i>(optional)</i></label><textarea class="in" id="f-msg" name="message" maxlength="500"></textarea>` : ""}
+<div class="hp" aria-hidden="true"><label for="f-web">Leave this empty</label><input id="f-web" name="website" tabindex="-1" autocomplete="off"></div>
+<button class="btn" type="submit">${esc(p.actionLabel ?? "Send")}</button>
+<p class="fine">Your details go to ${esc(p.business)} only, so they can reply. They are deleted after 90 days.</p></form>
+<div class="acts">${link(p)}${share}</div></main></div>`;
+  return { css: LEAD_CSS, body };
+}
+
+/** What someone sees after sending a contact form, or when something they typed could not be used. */
+export function renderLeadReply(p: PageModel, ok: boolean, back: string): string {
+  const inner = ok
+    ? `<div class="done"><div class="tick"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><b>Sent. Thank you.</b><p>${esc(p.business)} has your details and will be in touch.</p></div><div class="acts">${link(p)}</div>`
+    : `<div class="done"><b>One thing is missing</b><p>Add your name and a phone number or email, so ${esc(p.business)} can reach you.</p></div><div class="acts"><a class="btn" href="${esc(back)}">Go back to the form</a></div>`;
+  return shell(p, `${ok ? "Sent" : "Almost there"} · ${p.business}`, LEAD_CSS, `<div class="wrap">${leadTop(p)}<h1>${esc(p.headline)}</h1>${inner}</main></div>`, "");
+}
+
+const LOOKS = { offer, call, book, event, shop, video, app, lead } as const;
+const THEME = { offer: "#f4eee2", call: "#0e1116", book: "#20231f", event: "#111111", shop: "#ffffff", video: "#050608", app: "#ffffff", lead: "#f6f7f9" } as const;
+
+function shell(p: PageModel, title: string, css: string, body: string, script: string): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="${THEME[p.type]}">
+<title>${esc(title)}</title><meta property="og:title" content="${esc(title)}">${p.photoUrl ? `<meta property="og:image" content="${esc(p.photoUrl)}">` : ""}
+<style>:root{--a:${p.accent};--on:${inkOn(p.accent)}}${BASE}${css}</style></head><body>${body}${script}</body></html>`;
+}
 
 export function renderPage(p: PageModel): string {
   const { css, body } = LOOKS[p.type](p);
-  const title = `${p.headline} · ${p.business}`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="${THEME[p.type]}">
-<title>${esc(title)}</title><meta property="og:title" content="${esc(title)}">${p.photoUrl ? `<meta property="og:image" content="${esc(p.photoUrl)}">` : ""}
-<style>:root{--a:${p.accent};--on:${inkOn(p.accent)}}${BASE}${css}</style></head><body>${body}${SCRIPT}</body></html>`;
+  return shell(p, `${p.headline} · ${p.business}`, css, body, SCRIPT);
 }

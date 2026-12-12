@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CodeTakenError, ConflictError, type ApiToken, type Db, type LiveChannel, type ReportLink } from "./db";
+import { CodeTakenError, ConflictError, type ApiToken, type Db, type Lead, type LiveChannel, type ReportLink } from "./db";
 import type { IndexEntry, MomentDraft, MomentRow, ReviewStatus } from "./moment-domain";
 import type { Moment } from "../moments/types";
 import type { Outcome } from "./metrics";
@@ -131,6 +131,11 @@ export class SupabaseDb implements Db {
     const made = (ok(res) as ReportLink[])[0];
     return made ?? (await this.reportLinkByCampaign(row.campaign_id))!;
   }
+  async createLead(row: Omit<Lead, "id" | "created_at">) { ok(await this.sb.from("leads").insert(row).select("id")); }
+  async leadsByPlacement(placementId: string, limit: number) { return ok(await this.sb.from("leads").select("*").eq("placement_id", placementId).order("created_at", { ascending: false }).limit(limit)) as Lead[]; }
+  async countLeadsSince(placementId: string, since: string) { const res = await this.sb.from("leads").select("id", { count: "exact", head: true }).eq("placement_id", placementId).gte("created_at", since); if (res.error) throw new Error(res.error.message); return res.count ?? 0; }
+  async deleteLead(id: string, placementId: string) { ok(await this.sb.from("leads").delete().eq("id", id).eq("placement_id", placementId).select("id")); }
+  async purgeLeads(before: string) { ok(await this.sb.from("leads").delete().lt("created_at", before).select("id")); }
   async deleteReportLink(campaignId: string) { ok(await this.sb.from("report_links").delete().eq("campaign_id", campaignId).select("id")); }
 
   async liveChannelByCampaign(campaignId: string) {

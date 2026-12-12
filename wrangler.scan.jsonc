@@ -16,5 +16,5 @@
   // SIMULATE is on for staging only: ?at= and ?geo= simulate a time and an edge location for demos.
   // SPONSORED is on for staging only, to show the labelled section on the one demo moment that carries an
   // invented sponsor (/SPNtv1). A production config leaves it out: no paid placement shows anywhere by default.
-  "vars": { "SITE_URL": "https://smartmediaqr.com/", "SIMULATE": "on", "SPONSORED": "on" }
+  "vars": { "SITE_URL": "https://smartmediaqr.com/", "APP_URL": "https://smartmediaqr-app-staging.calm-snow-089c.workers.dev", "SIMULATE": "on", "SPONSORED": "on" }
 }

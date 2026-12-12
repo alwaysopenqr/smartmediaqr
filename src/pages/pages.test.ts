@@ -4,7 +4,7 @@ import { MemoryDb } from "../lib/db";
 import { parseDestination } from "../lib/domain";
 import { Service } from "../lib/service";
 import { parsePage } from "./model";
-import { renderPage } from "./render";
+import { renderLeadReply, renderPage } from "./render";
 
 const OFFER = { type: "offer", business: "Sample Bakery", headline: "Two croissants for the price of one", body: "Baked every morning from 6.", photoUrl: "https://example.com/croissant.jpg", photoAlt: "Croissants on a tray", accent: "#c2410c", code: "butter2", terms: "One per customer.", ends: "2027-03-20T23:59:59-07:00", linkUrl: "https://example.com/menu", linkLabel: "See the menu" };
 const CALL = { type: "call", business: "Sample Plumbing", headline: "Burst pipe? We answer in two rings.", phone: "(949) 555-0100", hours: "24 hours, every day", accent: "#f5b942" };
@@ -14,19 +14,22 @@ const EVENT = { type: "event", business: "Sample Hall", headline: "The Night Mar
 const SHOP = { type: "shop", business: "Sample Goods", headline: "The everyday canvas tote", accent: "#16181d", actionUrl: "https://example.com/tote", price: "$48", wasPrice: "$60", photoUrl: "https://example.com/tote.jpg", photoAlt: "A canvas tote" };
 const VIDEO = { type: "video", business: "Sample Motors", headline: "See the new model", accent: "#2563eb", actionUrl: "https://example.com/watch", runtime: "2 min" };
 const APP = { type: "app", business: "Sample Coffee", headline: "Order ahead, skip the line", accent: "#0f766e", iosUrl: "apps.apple.com/app/id1", androidUrl: "play.google.com/store/apps/details?id=x" };
-const ALL = [OFFER, CALL, BOOK, EVENT, SHOP, VIDEO, APP];
+const LEAD = { type: "lead", business: "Sample Roofing", headline: "Get a free quote today", accent: "#1d4ed8", ask: "What do you need done?" };
+const ALL = [OFFER, CALL, BOOK, EVENT, SHOP, VIDEO, APP, LEAD];
 
 function world() {
   const db = new MemoryDb(), kv = new Map<string, string>();
   const james = new Service(db, { put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k) }, { userId: "james", email: "james@example.com" });
+  const post = (code: string) => worker.fetch(new Request(`https://s.test/${code}`, { method: "POST", body: "name=x", headers: { "content-type": "application/x-www-form-urlencoded" } }),
+    { CODES: { get: async (k: string) => (kv.has(k) ? JSON.parse(kv.get(k)!) : null) }, APP_URL: "https://app.test" } as unknown as Env, { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext);
   const scan = async (code: string, at?: string) => {
     const waits: Promise<unknown>[] = [];
-    const env = { CODES: { get: async (k: string) => (kv.has(k) ? JSON.parse(kv.get(k)!) : null) }, SIMULATE: "on" } as unknown as Env;
+    const env = { CODES: { get: async (k: string) => (kv.has(k) ? JSON.parse(kv.get(k)!) : null) }, SIMULATE: "on", APP_URL: "https://app.test" } as unknown as Env;
     const res = await worker.fetch(new Request(`https://s.test/${code}${at ? `?at=${at}` : ""}`, { headers: { "user-agent": "Mozilla/5.0 (iPhone)" } }), env, { waitUntil: (p: Promise<unknown>) => void waits.push(p), passThroughOnException() {} } as unknown as ExecutionContext);
     await Promise.all(waits);
     return res;
   };
-  return { db, kv, james, scan };
+  return { db, kv, james, scan, post };
 }
 
 describe("landing pages", () => {
@@ -122,5 +125,57 @@ describe("landing pages", () => {
     expect(await before.text()).toContain("Two croissants");
     const after = await w.scan(placement.code, "2027-03-21T07:00:00Z");
     expect(after.status).toBe(302); expect(after.headers.get("location")).toBe("https://example.com/always");
+  });
+
+  describe("contact form", () => {
+    async function setup() {
+      const w = world();
+      const { placementId } = await w.james.quickStart({ url: "https://example.com", media: "print" });
+      await w.james.setPlacementDestination(placementId, { kind: "page", page: LEAD });
+      const { placement } = await w.james.placement(placementId);
+      return { ...w, placementId, code: placement.code };
+    }
+    it("the form posts to the code's own address, and the scan Worker hands it on to the app by placement", async () => {
+      const w = await setup();
+      const html = await (await w.scan(w.code)).text();
+      expect(html).toContain('<form class="card" method="post" action="">');
+      const res = await w.post(w.code);
+      expect(res.status).toBe(307); expect(res.headers.get("location")).toBe(`https://app.test/api/lead/${w.placementId}`);
+      expect((await w.post("nope1234")).status).toBe(405);           // not a code: refused as before
+    });
+    it("keeps a name and a way to reach them, and nothing else", async () => {
+      const w = await setup();
+      const sent = await Service.submitLead(w.db, w.placementId, { name: "  Ana  Diaz ", phone: "(949) 555-0100", email: "ANA@Example.com", message: "Leak in the roof", ip: "1.2.3.4", extra: "x" });
+      expect(sent?.ok).toBe(true);
+      expect(Object.keys(w.db.leads[0]!).sort()).toEqual(["account_id", "campaign_id", "created_at", "email", "id", "message", "name", "phone", "placement_id"]);
+      expect(w.db.leads[0]).toMatchObject({ name: "Ana Diaz", phone: "9495550100", email: "ana@example.com", message: "Leak in the roof" });
+      expect(renderLeadReply(sent!.page, true, "https://s.test/x")).toContain("Sent. Thank you.");
+    });
+    it("asks again when there is no way to reach the person, and stores nothing from a script", async () => {
+      const w = await setup();
+      expect((await Service.submitLead(w.db, w.placementId, { name: "Ana" }))?.ok).toBe(false);
+      expect((await Service.submitLead(w.db, w.placementId, { name: "Bot", phone: "9495550100", website: "http://spam" }))?.ok).toBe(true);
+      expect(w.db.leads).toHaveLength(0);
+      expect(renderLeadReply(parsePage(LEAD).page, false, "https://s.test/x")).toContain("One thing is missing");
+    });
+    it("takes nothing for a code that is not a contact form, and deletes what is older than 90 days", async () => {
+      const w = await setup();
+      const other = await w.james.quickStart({ url: "https://example.com", media: "tv" });
+      expect(await Service.submitLead(w.db, other.placementId, { name: "Ana", phone: "9495550100" })).toBeNull();
+      expect(await Service.submitLead(w.db, "not-an-id", { name: "Ana", phone: "9495550100" })).toBeNull();
+      await Service.submitLead(w.db, w.placementId, { name: "Old", phone: "9495550100" });
+      w.db.leads[0]!.created_at = "2026-01-01T00:00:00.000Z";
+      await Service.submitLead(w.db, w.placementId, { name: "New", email: "new@example.com" });
+      expect((await w.james.leads(w.placementId)).map((l) => l.name)).toEqual(["New"]);
+    });
+    it("shows the list to the account's editors only, and lets them delete one", async () => {
+      const w = await setup();
+      await Service.submitLead(w.db, w.placementId, { name: "Ana", phone: "9495550100" });
+      const mallory = new Service(w.db, { put: async () => {}, delete: async () => {} }, { userId: "mallory", email: "m@example.com" });
+      await expect(mallory.leads(w.placementId)).rejects.toThrow();
+      const [one] = await w.james.leads(w.placementId);
+      await w.james.deleteLead(w.placementId, one!.id);
+      expect(await w.james.leads(w.placementId)).toHaveLength(0);
+    });
   });
 });

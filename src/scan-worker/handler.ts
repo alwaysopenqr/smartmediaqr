@@ -18,6 +18,8 @@ export interface Env {
   SCANS?: AnalyticsEngineDataset;
   /** Where "/" and the last-resort page's link go. */
   SITE_URL?: string;
+  /** The dashboard's address: where a landing page's contact form is handed on to. */
+  APP_URL?: string;
   /** "on" only on staging: lets ?at= and ?geo= simulate a time and an edge location for demos and previews. */
   SIMULATE?: string;
   /** Live channels (Durable Object). Optional so the Worker runs without it. */
@@ -213,13 +215,33 @@ async function momentAction(req: Request, env: Env, ctx: ExecutionContext, code:
   return safe ? new Response(null, { status: 302, headers: { location: safe, "cache-control": "no-store" } }) : home();
 }
 
+/**
+ * A contact form on a landing page posts to the code's own address. This Worker holds no database, so the
+ * browser is sent on (307 keeps the form) to the app, named by placement. Anything else goes back to the page.
+ */
+async function leadPost(env: Env, path: string): Promise<Response> {
+  const refuse = new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+  const back = new Response(null, { status: 303, headers: { location: path, "cache-control": "no-store" } });
+  const code = /^\/([A-Za-z0-9]{4,16})$/.exec(path)?.[1];
+  const app = env.APP_URL ? safeUrl(env.APP_URL) : null;
+  if (!code || !app) return refuse;
+  try {
+    const dest = await env.CODES.get<StoredDestination>(`p:${code}`, { type: "json", cacheTtl: KV_CACHE_TTL });
+    if (!dest) return refuse;
+    // The code no longer opens a page (its destination changed since the form was loaded): back to what it opens now.
+    if (dest.kind !== "page" || !dest.placementId || !/^[0-9a-f-]{36}$/i.test(dest.placementId)) return back;
+    return new Response(null, { status: 307, headers: { location: `${app.replace(/\/$/, "")}/api/lead/${dest.placementId}`, "cache-control": "no-store" } });
+  } catch { return back; }
+}
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const head = req.method === "HEAD";
     // Live overlay routes are apart from the scan path: a code is never "live".
     if (req.url.includes("/live/")) { const live = await handleLive(req, env); if (live) return live; }
-    if (req.method !== "GET" && !head) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
     const path = new URL(req.url).pathname;
+    if (req.method === "POST") return leadPost(env, path);
+    if (req.method !== "GET" && !head) return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
     if (path === "/" && env.SITE_URL && safeUrl(env.SITE_URL)) return Response.redirect(safeUrl(env.SITE_URL)!, 302);
     if (path === "/favicon.ico" || path === "/robots.txt") {
       return new Response(path === "/robots.txt" ? "User-agent: *\nDisallow: /\n" : null, { status: path === "/robots.txt" ? 200 : 204, headers: { "cache-control": "public, max-age=86400" } });
