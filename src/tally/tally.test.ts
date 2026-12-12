@@ -196,6 +196,11 @@ describe("campaign results", () => {
     await expect(w.james.uploadAirings(w.c.id, "station,airtime\nKTLA,nonsense", "America/Los_Angeles")).rejects.toThrow(/Row 2/);
     expect((await w.james.airingReport(w.c.id, NOW)).count).toBe(2);
     await w.as("mallory").account();
+    // The shared report carries the same comparison, and only while its link is on.
+    const link = await w.james.createReportLink(w.c.id);
+    expect((await Service.sharedReport(w.db, w.gateway, link.token, 28, NOW, "UTC")).airings).toEqual(await w.james.airingReport(w.c.id, NOW));
+    await w.james.deleteReportLink(w.c.id);
+    await expect(Service.sharedReport(w.db, w.gateway, link.token, 28, NOW, "UTC")).rejects.toThrow("Not found.");
     await expect(w.as("mallory").airingReport(w.c.id, NOW)).rejects.toBeInstanceOf(NotFoundError);
     await expect(w.as("mallory").uploadAirings(w.c.id, log, "UTC")).rejects.toBeInstanceOf(NotFoundError);
     w.db.members.push({ account_id: w.c.account_id, user_id: "vera", role: "viewer" });

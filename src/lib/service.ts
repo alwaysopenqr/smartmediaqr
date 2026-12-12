@@ -476,12 +476,12 @@ export class Service {
     await this.db.deleteLead(leadId, placement.id);
   }
 
-  static async sharedReport(db: Db, tally: ResultsGateway | undefined, token: unknown, days: number, now = new Date(), zone: unknown = "UTC"): Promise<{ name: string; results: CampaignResults }> {
+  static async sharedReport(db: Db, tally: ResultsGateway | undefined, token: unknown, days: number, now = new Date(), zone: unknown = "UTC"): Promise<{ name: string; results: CampaignResults; airings: AiringView }> {
     const link = typeof token === "string" && /^[A-Za-z0-9_-]{24,64}$/.test(token) ? await db.reportLinkByToken(token) : null;
     const campaign = link ? await db.campaign(link.campaign_id) : null;
     if (!link || !campaign) throw new NotFoundError("Not found.");
     const reader = new Service(db, { put: async () => {}, delete: async () => {} }, { userId: "", email: "" }, undefined, tally);
-    return { name: campaign.name, results: await reader.resultsOf(campaign.id, days, now, zone) };
+    return { name: campaign.name, results: await reader.resultsOf(campaign.id, days, now, zone), airings: await reader.airingsOf(campaign.id, now) };
   }
 
   private async resultsOf(campaignId: string, days: number, now: Date, zoneInput: unknown): Promise<CampaignResults> {
@@ -565,6 +565,9 @@ export class Service {
   /** Requests after each saved airing, against the hour before it, on the placements that name its station. */
   async airingReport(campaignId: string, now = new Date()): Promise<AiringView> {
     await this.liveCampaign(campaignId, false);
+    return this.airingsOf(campaignId, now);
+  }
+  private async airingsOf(campaignId: string, now: Date): Promise<AiringView> {
     const airings = await this.db.airingsByCampaign(campaignId);
     if (!airings.length) return { count: 0, report: null, available: true };
     const oldest = Math.max(Date.parse(airings[0]!.aired_at) - 2 * 3_600_000, now.getTime() - TALLY.minuteDays * 86_400_000);

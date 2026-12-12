@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ResultsView, WINDOWS } from "../components/results-view";
+import { AiringLift } from "../components/airing-lift";
 import { getSharedReport } from "../server/fns";
 
 /** A read-only report, opened from a shared link. No sign-in; the link is the permission. */
@@ -36,6 +37,13 @@ function SharedReport() {
     <main className="mx-auto max-w-5xl px-5 py-10">
       <ResultsView data={data.results} name={data.name} eyebrow="Report" links={false}
         onDays={(days) => navigate({ search: (prev) => ({ ...prev, days }) })} onZone={(tz) => navigate({ search: (prev) => ({ ...prev, tz }) })} />
+      {data.airings.count > 0 && (
+        <section id="report-airings" className="panel mt-8 p-5" aria-label="TV airings">
+          <h2 className="text-[17px] font-semibold">After each TV airing</h2>
+          <p className="mt-1 max-w-2xl text-[14px] text-mute">Requests in the 10 minutes after a spot aired, against the usual rate in the hour before, on the placements that name its station. A rise after an airing is consistent with the spot. It is not proof the spot caused it.</p>
+          <AiringLift view={data.airings} />
+        </section>
+      )}
       <p className="mt-10 text-[12px] text-mute">Read-only report from SmartMediaQR.</p>
     </main>
   );
