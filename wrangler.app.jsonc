@@ -18,6 +18,7 @@
     { "binding": "SCAN_INTERNAL", "service": "smartmediaqr-scan-staging", "entrypoint": "Internal" }
   ],
   "vars": {
-    "SCAN_BASE_URL": "https://smartmediaqr-scan-staging.calm-snow-089c.workers.dev"
+    "SCAN_BASE_URL": "https://smartmediaqr-scan-staging.calm-snow-089c.workers.dev",
+    "DEMO_CODE": "SOUPtv1"
   }
 }
