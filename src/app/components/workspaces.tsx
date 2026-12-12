@@ -37,7 +37,7 @@ export function Workspaces({ list }: { list: Workspace[] }) {
               </li>
             ) : (
             <li key={w.id} className="flex min-h-12 items-center justify-between gap-3 py-1.5 text-[15px]">
-              <span className="min-w-0 truncate">{w.name}{!w.client && <span className="ml-2 text-[12px] text-mute">your own</span>}</span>
+              <span className="min-w-0 truncate">{w.name}{w.role !== "owner" ? <span className="ml-2 text-[12px] text-mute">shared with you · {w.role === "editor" ? "can edit" : "view only"}</span> : !w.client && <span className="ml-2 text-[12px] text-mute">your own</span>}</span>
               <span className="flex shrink-0 items-center gap-2">
                 {w.role === "owner" && <button className="min-h-9 px-1 text-[13px] text-mute underline underline-offset-4 hover:text-white" aria-label={`Rename ${w.name}`} onClick={() => setEditing({ id: w.id, name: w.name })}>Rename</button>}
                 {w.current
