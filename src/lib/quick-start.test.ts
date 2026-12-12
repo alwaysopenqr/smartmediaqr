@@ -59,6 +59,15 @@ describe("one-step start", () => {
     expect((await inBistro.workspaces()).find((x) => x.current)!.name).toBe("The Bistro");
     // A client is added under the agency's own workspace even while looking at a client.
     expect((await inBistro.createClient("Third")).parent_account_id).toBe(home.id);
+    // Renaming: the owner can, a clash with another client is refused, and the codes stay where they were.
+    await agency.renameWorkspace(bistro.id, "  Bistro on Main ");
+    expect((await inBistro.account()).account.name).toBe("Bistro on Main");
+    expect((await inBistro.listCampaigns()).campaigns).toHaveLength(1);
+    await expect(agency.renameWorkspace(bistro.id, "garage co")).rejects.toThrow("You already have a client with that name.");
+    await expect(agency.renameWorkspace(bistro.id, " ")).rejects.toThrow();
+    await expect(w.as("mallory").renameWorkspace(bistro.id, "Mine now")).rejects.toThrow("Not found.");
+    await agency.renameWorkspace(home.id, "Agency Two");
+    expect((await agency.workspaces())[0]!.name).toBe("Agency Two");
     // Someone else cannot switch into, see or be handed any of it; a stale choice falls back to their own.
     const other = w.as("mallory"); await other.account();
     await expect(other.switchTo(bistro.id)).rejects.toThrow("Not found.");

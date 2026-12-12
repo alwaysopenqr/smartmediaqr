@@ -138,6 +138,19 @@ export class Service {
     return this.db.createClientAccount(name, home.account.id, this.session.userId);
   }
 
+  /** Renames a workspace the person owns: their own or a client. Codes, pages and results are untouched. */
+  async renameWorkspace(accountId: unknown, nameInput: unknown): Promise<void> {
+    const name = requireName(typeof nameInput === "string" ? nameInput : "");
+    const mine = await this.db.memberships(this.session.userId);
+    const m = typeof accountId === "string" ? mine.find((x) => x.account.id === accountId) : undefined;
+    if (!m) throw new NotFoundError("Not found.");
+    if (m.role !== "owner") throw new ForbiddenError("Only the owner can rename this.");
+    if (m.account.name === name) return;
+    const parent = m.account.parent_account_id;
+    if (parent && mine.some((x) => x.account.id !== m.account.id && x.account.parent_account_id === parent && x.account.name.toLowerCase() === name.toLowerCase())) throw new InputError("You already have a client with that name.");
+    await this.db.renameAccount(m.account.id, name);
+  }
+
   async listCampaigns() {
     const { account, role } = await this.account();
     return { account, role, campaigns: await this.db.campaigns(account.id) };

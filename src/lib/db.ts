@@ -31,6 +31,7 @@ export interface Db {
   createClientAccount(name: string, parentId: string, userId: string): Promise<Account>;
   createAccountWithOwner(name: string, userId: string): Promise<Account>;
   setAccountDefault(accountId: string, d: Destination | null): Promise<void>;
+  renameAccount(accountId: string, name: string): Promise<void>;
   campaigns(accountId: string): Promise<(Campaign & { placement_count: number })[]>;
   account(id: string): Promise<Account | null>;
   campaign(id: string): Promise<Campaign | null>;
@@ -118,6 +119,7 @@ export class MemoryDb implements Db {
     return account;
   }
   async setAccountDefault(accountId: string, d: Destination | null) { this.accounts.find((a) => a.id === accountId)!.default_destination = d; }
+  async renameAccount(accountId: string, name: string) { this.accounts.find((a) => a.id === accountId)!.name = name; }
   async campaigns(accountId: string) {
     return this.campaignRows.filter((c) => c.account_id === accountId).sort((a, b) => b.created_at.localeCompare(a.created_at))
       .map((c) => ({ ...c, placement_count: this.placementRows.filter((p) => p.campaign_id === c.id).length }));

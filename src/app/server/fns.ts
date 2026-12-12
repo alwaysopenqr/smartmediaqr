@@ -31,6 +31,7 @@ export const getReview = createServerFn({ method: "GET" }).handler(() => impl.ge
 export const reviewEntry = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.reviewEntry(data));
 export const switchAccount = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.switchAccount(data));
 export const createClient = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createClient(data));
+export const renameWorkspace = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.renameWorkspace(data));
 export const getResults = createServerFn({ method: "GET" }).validator(raw).handler(({ data }) => impl.getResults(data));
 export const getSharedReport = createServerFn({ method: "GET" }).validator(raw).handler(({ data }) => impl.getSharedReport(data));
 export const createReportLink = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createReportLink(data));
