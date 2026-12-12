@@ -18,6 +18,8 @@ export interface AppEnv {
   SUPABASE_ANON_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   GOOGLE_SIGNIN?: string;
+  /** A published sample code shown on the front page as "try it". Absent: the block is left out. */
+  DEMO_CODE?: string;
 }
 export const env = workerEnv as unknown as AppEnv;
 

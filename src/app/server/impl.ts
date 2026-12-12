@@ -34,7 +34,14 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 export async function getHome() {
   const session = await currentSession();
-  return { signedIn: !!session, database: hasDatabase() || localMode(), google: env.GOOGLE_SIGNIN === "on" };
+  // The front page's "try it" code: a real code for a sample moment, drawn here so the page ships no QR library.
+  const code = typeof env.DEMO_CODE === "string" && /^[A-Za-z0-9]{4,12}$/.test(env.DEMO_CODE) ? env.DEMO_CODE : "";
+  const demo = code ? await (async () => {
+    const [{ buildMatrix }, { toSvg }] = await Promise.all([import("../../qr/matrix"), import("../../qr/render")]);
+    const url = `${env.SCAN_BASE_URL}/${code}`;
+    return { url, svg: toSvg(buildMatrix(url, "tv")) };
+  })() : null;
+  return { signedIn: !!session, database: hasDatabase() || localMode(), google: env.GOOGLE_SIGNIN === "on", demo };
 }
 
 export const sendMagicLink = (input: unknown) => { const data = obj(input); return write(async () => {
