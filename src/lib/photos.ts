@@ -29,3 +29,21 @@ export function checkPhoto(bytes: Uint8Array, folder: string): { path: string; t
   if (!kind) throw new PhotoError("That file is not a photo this can use. Choose a JPEG, PNG or WebP.");
   return { path: photoPath(folder, kind), type: PHOTO_TYPE[kind] };
 }
+
+/** An uploaded photo is kept at least this long before it can be tidied away, so one being placed on a page is never removed. */
+export const PHOTO_KEEP_MS = 60 * 60 * 1000;
+/** Photos one workspace may keep. Unused ones are tidied first, so this only counts photos on pages. */
+export const PHOTO_LIMIT = 200;
+
+/**
+ * Which stored photos can go: older than an hour and not on any page, evergreen or default of the workspace.
+ * `inUse` is everything the workspace's codes can open, as text; a photo on a page is named in it.
+ */
+export function unusedPhotos(files: { name: string; created_at: string | null }[], folder: string, inUse: string, now = Date.now()): string[] {
+  return files.filter((f) => {
+    if (!/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(f.name)) return false;          // not one of ours: left alone
+    const made = f.created_at ? Date.parse(f.created_at) : NaN;
+    if (Number.isNaN(made) || now - made < PHOTO_KEEP_MS) return false;
+    return !inUse.includes(`${folder}/${f.name}`);
+  }).map((f) => `${folder}/${f.name}`);
+}

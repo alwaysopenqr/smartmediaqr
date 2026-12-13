@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ForbiddenError, NotFoundError } from "../../../lib/service";
-import { checkPhoto, PHOTO_MAX_BYTES, PhotoError } from "../../../lib/photos";
-import { NoDatabaseError, service, SignedOutError, storePhoto } from "../../server/context";
+import { checkPhoto, PHOTO_LIMIT, PHOTO_MAX_BYTES, PhotoError } from "../../../lib/photos";
+import { NoDatabaseError, service, SignedOutError, storePhoto, tidyPhotos } from "../../server/context";
 
 const json = (status: number, body: Record<string, string>) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
 
@@ -20,7 +20,11 @@ export const Route = createFileRoute("/api/photo")({
           if (Number(request.headers.get("content-length") ?? 0) > PHOTO_MAX_BYTES) return json(413, { error: "That photo is too large. Choose one under 3 MB." });
           const s = await service();
           // ?for=index: a reviewer adding a permitted photo to an index entry.
-          const folder = new URL(request.url).searchParams.get("for") === "index" ? await s.indexPhotoFolder() : await s.photoWorkspace();
+          const forIndex = new URL(request.url).searchParams.get("for") === "index";
+          const folder = forIndex ? await s.indexPhotoFolder() : await s.photoWorkspace();
+          // A workspace's unused photos are tidied away before a new one is kept. Index photos are left alone:
+          // a published page can still show one until its creator publishes again.
+          if (!forIndex && (await tidyPhotos(folder, await s.destinationsText())) >= PHOTO_LIMIT) return json(422, { error: `This workspace already has ${PHOTO_LIMIT} photos on its pages. Take one off a page to make room.` });
           const bytes = new Uint8Array(await request.arrayBuffer());
           const { path, type } = checkPhoto(bytes, folder);
           const url = await storePhoto(path, bytes, type);

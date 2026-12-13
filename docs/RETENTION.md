@@ -26,4 +26,4 @@ These are the rules the build follows today and the choices still open. Nothing 
 
 ## Uploaded photos (proposal, not decided)
 
-A photo uploaded for a landing page is kept in the public `page-photos` bucket under its workspace. The browser re-encodes it before upload, which drops location and camera data. Nothing deletes a photo yet, including one no page uses any more. Proposed: remove photos no published page or draft refers to after 30 days, and all of a workspace's photos when the workspace is removed.
+A photo uploaded for a landing page is kept in the public `page-photos` bucket under its workspace. The browser re-encodes it before upload, which drops location and camera data. Built: before each new upload, a workspace's photos that are over an hour old and on no page, evergreen or default of that workspace are removed, and a workspace may keep 200. Not built: removing an index entry's photo file (a published page can show it until its creator publishes again), and removing a workspace's photos when the workspace is removed.

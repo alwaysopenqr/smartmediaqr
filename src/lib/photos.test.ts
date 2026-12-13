@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MemoryDb } from "./db";
-import { checkPhoto, PHOTO_MAX_BYTES, PhotoError, sniffPhoto } from "./photos";
+import { checkPhoto, PHOTO_MAX_BYTES, PhotoError, sniffPhoto, unusedPhotos } from "./photos";
 import { Service } from "./service";
 
 const pad = (head: number[], size = 64) => { const b = new Uint8Array(size); b.set(head); return b; };
@@ -35,5 +35,25 @@ describe("photo upload", () => {
     await expect(vera.photoWorkspace()).rejects.toThrow(/view/i);
     const other = new Service(db, codes, { userId: "other", email: "other@example.com" });
     expect(await other.photoWorkspace()).not.toBe(home.id);
+  });
+  it("tidies away only photos that are over an hour old and on no page of the workspace", async () => {
+    const db = new MemoryDb(), now = Date.parse("2026-12-13T12:00:00Z");
+    const owner = new Service(db, codes, { userId: "owner", email: "owner@example.com" });
+    const home = (await owner.account()).account;
+    const id = (n: number) => `0b9f6a52-1c1e-4f6e-9a0b-2f8f0e1d2c${String(n).padStart(2, "0")}`;
+    const url = (n: number) => `https://store.test/storage/v1/object/public/page-photos/${home.id}/${id(n)}.jpg`;
+    const page = (n: number) => ({ kind: "page", page: { type: "call", business: "Sample Plumbing", headline: "Burst pipe?", phone: "9495550100", photoUrl: url(n), photoAlt: "A van" } });
+    const { placementId, campaignId } = await owner.quickStart({ url: "example.com", media: "print" });
+    await owner.setPlacementDestination(placementId, page(1));     // on a code's page
+    await owner.setCampaignEvergreen(campaignId, page(2));         // on an evergreen page
+    await owner.setAccountDefault(page(3));                        // on the default page
+    const inUse = await owner.destinationsText();
+    const old = "2026-12-13T09:00:00Z", fresh = "2026-12-13T11:30:00Z";
+    const files = [1, 2, 3, 4].map((n) => ({ name: `${id(n)}.jpg`, created_at: old })).concat([{ name: `${id(5)}.jpg`, created_at: fresh }, { name: "notes.txt", created_at: old }, { name: `${id(6)}.jpg`, created_at: null as unknown as string }]);
+    // 4 is old and on nothing: it goes. 5 was just uploaded, the text file is not ours, 6 has no date: all stay.
+    expect(unusedPhotos(files, home.id, inUse, now)).toEqual([`${home.id}/${id(4)}.jpg`]);
+    // Another workspace's pages do not keep this workspace's photos, and a viewer cannot ask.
+    const other = new Service(db, codes, { userId: "other", email: "other@example.com" });
+    expect(await other.destinationsText()).not.toContain(home.id);
   });
 });
