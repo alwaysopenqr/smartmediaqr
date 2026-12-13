@@ -5,7 +5,7 @@ import { env as workerEnv } from "cloudflare:workers";
 import { MemoryDb, type Db } from "../../lib/db";
 import { SupabaseDb } from "../../lib/db-supabase";
 import { httpLiveGateway } from "../../lib/live-gateway";
-import { PHOTO_BUCKET } from "../../lib/photos";
+import { PHOTO_BUCKET, unusedPhotos } from "../../lib/photos";
 import { Service, type Session } from "../../lib/service";
 
 export interface AppEnv {
@@ -115,6 +115,21 @@ export async function service(): Promise<Service> {
 
 /** Where uploaded photos are served from, or null where no storage is connected. */
 export const photoPrefix = () => (hasDatabase() ? `${env.SUPABASE_URL!.replace(/\/$/, "")}/storage/v1/object/public/${PHOTO_BUCKET}/` : null);
+/**
+ * Tidies a workspace's photo folder before a new upload: removes photos that are over an hour old and on no
+ * page, and says how many remain. Best effort: a failure here never stops an upload.
+ */
+export async function tidyPhotos(folder: string, inUse: string): Promise<number> {
+  if (!hasDatabase()) return 0;
+  try {
+    const sb = createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data, error } = await sb.storage.from(PHOTO_BUCKET).list(folder, { limit: 1000 });
+    if (error || !data) return 0;
+    const gone = unusedPhotos(data.map((f) => ({ name: f.name, created_at: f.created_at ?? null })), folder, inUse);
+    if (gone.length) await sb.storage.from(PHOTO_BUCKET).remove(gone);
+    return data.length - gone.length;
+  } catch (e) { console.error("photo tidy failed", e instanceof Error ? e.message.slice(0, 160) : "unknown"); return 0; }
+}
 /** Keeps an uploaded photo and returns its public address. Null where no storage is connected (local dev). */
 export async function storePhoto(path: string, bytes: Uint8Array, type: string): Promise<string | null> {
   if (!hasDatabase()) return null;

@@ -742,6 +742,14 @@ export class Service {
     return (await this.db.indexEntry(id))!;
   }
 
+  /** Everything this workspace's codes can open, as text: a photo that is on a page is named in it. */
+  async destinationsText(): Promise<string> {
+    const { account } = await this.account();
+    await this.can(account.id, true);
+    const [campaigns, placements] = [await this.db.campaigns(account.id), await this.db.placementsByAccount(account.id)];
+    const full = await Promise.all(campaigns.map((c) => this.db.campaign(c.id)));
+    return JSON.stringify([account.default_destination, full.map((c) => c?.evergreen_destination), placements.map((p) => p.destination)]);
+  }
   /** Reviewers only: where an index photo upload goes. */
   async indexPhotoFolder(): Promise<string> { await this.reviewer(); return "index"; }
   /** Attaches a permitted photo to an entry, or removes it. Reaches scans when a creator next publishes. */
