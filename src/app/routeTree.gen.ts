@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiPhotoRouteImport } from './routes/api/photo'
 import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppApageRouteImport } from './routes/app/apage'
 import { Route as AppReviewRouteImport } from './routes/app/review'
@@ -30,6 +31,11 @@ import { Route as ApiQrPlacementIdKindRouteImport } from './routes/api/qr.$place
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPhotoRoute = ApiPhotoRouteImport.update({
+  id: '/api/photo',
+  path: '/api/photo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -115,6 +121,7 @@ const ApiQrPlacementIdKindRoute = ApiQrPlacementIdKindRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/photo': typeof ApiPhotoRoute
   '/app/apage': typeof AppApageRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -134,6 +141,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/photo': typeof ApiPhotoRoute
   '/app/apage': typeof AppApageRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -154,6 +162,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/photo': typeof ApiPhotoRoute
   '/app/apage': typeof AppApageRoute
   '/app/review': typeof AppReviewRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -175,6 +184,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/api/photo'
     | '/app/apage'
     | '/app/review'
     | '/auth/callback'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/api/photo'
     | '/app/apage'
     | '/app/review'
     | '/auth/callback'
@@ -213,6 +224,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/api/photo'
     | '/app/apage'
     | '/app/review'
     | '/auth/callback'
@@ -233,6 +245,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiPhotoRoute: typeof ApiPhotoRoute
   AppApageRoute: typeof AppApageRoute
   AppReviewRoute: typeof AppReviewRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
@@ -258,6 +271,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/photo': {
+      id: '/api/photo'
+      path: '/api/photo'
+      fullPath: '/api/photo'
+      preLoaderRoute: typeof ApiPhotoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/': {
@@ -377,6 +397,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiPhotoRoute: ApiPhotoRoute,
   AppApageRoute: AppApageRoute,
   AppReviewRoute: AppReviewRoute,
   AuthCallbackRoute: AuthCallbackRoute,

@@ -23,3 +23,7 @@ These are the rules the build follows today and the choices still open. Nothing 
 3. **Repeat visits:** events carry no visitor key, so repeats are not removed today. Option: a one-day key made from a salted hash of the connection details, with the salt thrown away each day. It never stores an IP address, but it is a new kind of data, so it stays off until approved.
 4. **Deletion:** deleting a moment or an account deletes its outcomes at once and its daily totals within 30 days; raw events age out at 90 days.
 5. **Outcomes:** partners send their own order id only. Any report containing a name, email or phone number is refused (not built yet).
+
+## Uploaded photos (proposal, not decided)
+
+A photo uploaded for a landing page is kept in the public `page-photos` bucket under its workspace. The browser re-encodes it before upload, which drops location and camera data. Nothing deletes a photo yet, including one no page uses any more. Proposed: remove photos no published page or draft refers to after 30 days, and all of a workspace's photos when the workspace is removed.
