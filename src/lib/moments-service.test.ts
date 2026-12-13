@@ -287,6 +287,62 @@ describe("a reviewer corrects an entry's facts", () => {
   });
 });
 
+describe("a reviewer attaches a permitted photo", () => {
+  const PREFIX = "https://store.test/storage/v1/object/public/page-photos/";
+  const URL_ = `${PREFIX}index/0b9f6a52-1c1e-4f6e-9a0b-2f8f0e1d2c3b.jpg`;
+  const photo = (over: Record<string, unknown> = {}) => ({ url: URL_, kind: "merchant", credit: "Lantern & Steam", alt: "A steamer basket of soup dumplings", basis: "Owner emailed it and agreed to its use on this page", ...over });
+  const lantern = async (w: ReturnType<typeof world>) => (await w.as("reviewer").reviewQueue()).approved.find((e) => e.result.name === "Lantern & Steam")!;
+
+  it("shows the photo with its credit after the creator publishes, and never publishes the permission record", async () => {
+    const w = world();
+    const { james, m } = await dumplingMoment(w);
+    await james.publishMoment(m.id);
+    const before = (await w.scan(`${m.video_code}?city=irvine&at=${DEMO_AT}`)).body;
+    expect(before).toContain("Illustration, not a photo of this place");
+    const e = await lantern(w);
+    const saved = await w.as("reviewer").setIndexPhoto(e.id, photo(), PREFIX);
+    expect(saved.result.photo).toMatchObject({ kind: "merchant", url: URL_, credit: "Lantern & Steam" });
+    expect(saved.result.photoPermission).toMatchObject({ basis: "Owner emailed it and agreed to its use on this page", recordedBy: "reviewer" });
+    expect((await w.scan(`${m.video_code}?city=irvine&at=${DEMO_AT}`)).body).toBe(before);   // not until the creator publishes
+    await james.publishMoment(m.id);
+    const after = (await w.scan(`${m.video_code}?city=irvine&at=${DEMO_AT}`)).body;
+    expect(after).toContain(`<img src="${URL_}" alt="A steamer basket of soup dumplings"`);
+    expect(after).toContain("Photo: Lantern &amp; Steam");
+    expect(after).not.toContain("Illustration, not a photo of this place");
+    // The paperwork stays on the index entry: not on the page, not in what the scan Worker stores.
+    expect(after).not.toContain("Owner emailed");
+    expect([...w.kv.values()].join("\n")).not.toMatch(/Owner emailed|photoPermission/);
+  });
+
+  it("refuses a photo from another site, a missing credit, description or reason, and anyone who is not a reviewer", async () => {
+    const w = world();
+    await dumplingMoment(w);
+    const e = await lantern(w), r = w.as("reviewer");
+    await expect(r.setIndexPhoto(e.id, photo({ url: "https://othersite.example/dumplings.jpg" }), PREFIX)).rejects.toThrow(/another site/);
+    await expect(r.setIndexPhoto(e.id, photo({ url: `${PREFIX}some-account/0b9f6a52-1c1e-4f6e-9a0b-2f8f0e1d2c3b.jpg` }), PREFIX)).rejects.toThrow(/another site/);
+    await expect(r.setIndexPhoto(e.id, photo({ kind: "generated" }), PREFIX)).rejects.toThrow(/supplied the photo or it is licensed/);
+    await expect(r.setIndexPhoto(e.id, photo({ credit: " " }), PREFIX)).rejects.toThrow(/Credit/);
+    await expect(r.setIndexPhoto(e.id, photo({ alt: "" }), PREFIX)).rejects.toThrow(/Describe/);
+    await expect(r.setIndexPhoto(e.id, photo({ basis: "ok" }), PREFIX)).rejects.toThrow(/why this photo may be used/);
+    await expect(r.setIndexPhoto(e.id, photo(), null)).rejects.toThrow(/not set up/);
+    await expect(w.as("james").setIndexPhoto(e.id, photo(), PREFIX)).rejects.toThrow("Not found.");
+    await expect(w.as("james").indexPhotoFolder()).rejects.toThrow("Not found.");
+    expect((await lantern(w)).result.photo.kind).toBe("illustration");
+  });
+
+  it("goes back to the illustration when the photo is removed, and forgets the permission record", async () => {
+    const w = world();
+    const { james, m } = await dumplingMoment(w);
+    const e = await lantern(w), r = w.as("reviewer");
+    await r.setIndexPhoto(e.id, photo(), PREFIX);
+    const removed = await r.setIndexPhoto(e.id, { remove: true }, PREFIX);
+    expect(removed.result.photo).toEqual({ kind: "illustration", palette: e.result.photo.palette });
+    expect(removed.result.photoPermission).toBeUndefined();
+    await james.publishMoment(m.id);
+    expect((await w.scan(`${m.video_code}?city=irvine&at=${DEMO_AT}`)).body).toContain("Illustration, not a photo of this place");
+  });
+});
+
 describe("link-only moments", () => {
   it("are in the description lines and not in the overlay manifest; both codes still work", async () => {
     const { exportPack } = await import("../overlay/pack");

@@ -144,7 +144,8 @@ export function newDraft(label: string, videoTitle: string): MomentDraft {
 export function assembleMoment(row: Pick<MomentRow, "id">, draft: MomentDraft, index: IndexEntry[], version: number): Moment {
   const matched = index.filter((e) => e.status === "approved" && matchesSubject(draft.subject, e))
     .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
-  const result = (e: IndexEntry): Result => ({ ...e.result, id: e.id });
+  // The permission record is the reviewer's paperwork: it stays on the index entry.
+  const result = (e: IndexEntry): Result => { const { photoPermission: _private, ...shown } = e.result; return { ...shown, id: e.id }; };
   const markets: Record<string, Result[]> = {};
   if (draft.local) {
     for (const m of MARKETS) markets[m.id] = [];
@@ -244,7 +245,7 @@ export const hoursLine = (ranges: [string, string][] | undefined) => (ranges ?? 
  * A reviewer's correction to the facts of one entry: hours, pickup, whether
  * the item is still offered, and when and where that was checked. The name,
  * the item and the links are not editable here: a different item is a
- * different entry. Photos are not accepted yet (no permitted-photo storage).
+ * different entry. A photo is set separately, with its permission record (cleanIndexPhoto).
  */
 export function cleanIndexEdit(input: unknown, current: Result, today = new Date().toISOString().slice(0, 10)): Result {
   const d = (input ?? {}) as Record<string, unknown>;
@@ -271,4 +272,23 @@ export function cleanIndexEdit(input: unknown, current: Result, today = new Date
   const removed = date(d.itemRemovedOn, "No longer offered since");
   if (removed) { out.itemRemovedOn = removed; out.removedNote = opt(t(d.removedNote, 120)); } else { delete out.itemRemovedOn; delete out.removedNote; }
   return out;
+}
+
+/**
+ * A reviewer attaches a permitted photo to an entry, or takes it off. A photo is accepted only from our own
+ * storage (it was uploaded through the review screen), and only with who supplied it, a credit, a
+ * description, and why it may be used. Without all of that the entry keeps its illustration.
+ */
+export function cleanIndexPhoto(input: unknown, current: Result, storagePrefix: string, reviewerId: string, today = new Date().toISOString().slice(0, 10)): Result {
+  const d = (input ?? {}) as Record<string, unknown>;
+  const { photoPermission: _old, ...rest } = current;
+  if (d.remove === true) return { ...rest, photo: { kind: "illustration", palette: current.photo.palette } };
+  const url = t(d.url, 400);
+  if (!url.startsWith(`${storagePrefix}index/`) || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(url.slice(`${storagePrefix}index/`.length))) throw new InputError("Upload the photo here first. A photo from another site cannot be used.");
+  if (d.kind !== "merchant" && d.kind !== "licensed") throw new InputError("Say whether the business supplied the photo or it is licensed.");
+  const credit = t(d.credit, 60), alt = t(d.alt, 120), basis = t(d.basis, 240);
+  if (!credit) throw new InputError("Credit the photo: whose it is.");
+  if (!alt) throw new InputError("Describe the photo in a few words, for people who cannot see it.");
+  if (basis.length < 10) throw new InputError("Record why this photo may be used: who gave permission and how, or the licence.");
+  return { ...rest, photo: { kind: d.kind, credit, alt, url, palette: current.photo.palette }, photoPermission: { basis, recordedOn: today, recordedBy: reviewerId } };
 }

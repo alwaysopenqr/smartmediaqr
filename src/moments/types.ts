@@ -49,7 +49,10 @@ export interface Result {
   /** Verified pickup ordering. Absent means not verified, not "no". */
   pickup?: boolean;
   distanceKm?: number;
-  photo: { kind: "illustration" | "merchant" | "licensed"; credit?: string; palette: [string, string] };
+  /** A real photo has an address and a description; an illustration has neither. */
+  photo: { kind: "illustration" | "merchant" | "licensed"; credit?: string; palette: [string, string]; url?: string; alt?: string };
+  /** The reviewer's record of why the photo may be used. Kept on the index entry; never published. */
+  photoPermission?: { basis: string; recordedOn: string; recordedBy: string };
   actions: Partial<Record<ActionKey, string>>;
   /** Button text for an action when the default does not fit, e.g. "Search trains on the official site". */
   actionLabels?: Partial<Record<ActionKey, string>>;

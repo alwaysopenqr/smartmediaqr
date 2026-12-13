@@ -113,6 +113,8 @@ export async function service(): Promise<Service> {
   return new Service(db, { put: (k, v) => env.CODES.put(k, v), delete: (k) => env.CODES.delete(k) }, session, live, tally);
 }
 
+/** Where uploaded photos are served from, or null where no storage is connected. */
+export const photoPrefix = () => (hasDatabase() ? `${env.SUPABASE_URL!.replace(/\/$/, "")}/storage/v1/object/public/${PHOTO_BUCKET}/` : null);
 /** Keeps an uploaded photo and returns its public address. Null where no storage is connected (local dev). */
 export async function storePhoto(path: string, bytes: Uint8Array, type: string): Promise<string | null> {
   if (!hasDatabase()) return null;

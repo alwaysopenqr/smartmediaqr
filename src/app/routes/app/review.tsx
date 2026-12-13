@@ -4,7 +4,8 @@ import { useState } from "react";
 import { DAY_NAMES, hoursLine, type IndexEntry } from "../../../lib/moment-domain";
 import { marketById } from "../../../moments/markets";
 import { ErrorLine, Shell, useAction } from "../../components/ui";
-import { editEntry, getReview, reviewEntry, seedDemo } from "../../server/fns";
+import { PhotoUpload } from "../../components/photo-upload";
+import { editEntry, getReview, reviewEntry, seedDemo, setEntryPhoto } from "../../server/fns";
 
 export const Route = createFileRoute("/app/review")({ loader: () => getReview(), component: ReviewPage });
 
@@ -14,6 +15,7 @@ function ReviewPage() {
   const action = useAction<null>(), seeding = useAction<number>();
   const [seeded, setSeeded] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [photoFor, setPhotoFor] = useState<string | null>(null);
   const where = (m: string | null) => (m ? marketById(m)?.name ?? m : "Everywhere");
   return (
     <Shell account={account.name} crumbs={[{ label: "Campaigns", to: "/app" }, { label: "Index review" }]}>
@@ -53,9 +55,11 @@ function ReviewPage() {
               <span><span className="font-medium text-white">{e.result.name}</span> · {e.result.item.name} <span className="text-mute">· “{e.subject}” · {where(e.market)}{e.result.synthetic ? " · sample" : ""}</span></span>
               <span className="flex gap-4">
                 <button className="min-h-11 text-[13px] text-mute underline-offset-4 hover:text-white hover:underline" aria-expanded={editing === e.id} onClick={() => setEditing(editing === e.id ? null : e.id)}>Edit facts</button>
+                <button className="min-h-11 text-[13px] text-mute underline-offset-4 hover:text-white hover:underline" aria-expanded={photoFor === e.id} onClick={() => setPhotoFor(photoFor === e.id ? null : e.id)}>{e.result.photo.url ? "Photo ✓" : "Add photo"}</button>
                 <button className="min-h-11 text-[13px] text-mute underline-offset-4 hover:text-white hover:underline" disabled={action.busy} onClick={() => action.run(() => decide({ data: { id: e.id, decision: "rejected" } }))}>Withdraw</button>
               </span>
               {editing === e.id && <EditFacts entry={e} onDone={() => setEditing(null)} />}
+              {photoFor === e.id && <EditPhoto entry={e} onDone={() => setPhotoFor(null)} />}
             </li>
           ))}
         </ul>
@@ -113,8 +117,37 @@ function EditFacts({ entry, onDone }: { entry: IndexEntry; onDone: () => void })
         <div><label className="label" htmlFor={id("removed")}>No longer offered since</label><input id={id("removed")} className="field" type="date" value={f.itemRemovedOn} onChange={(e) => set("itemRemovedOn", e.target.value)} /><p className="mt-1 text-[12px] text-mute">Set a date and the page stops showing this as a match and says so plainly.</p></div>
         <div><label className="label" htmlFor={id("note")}>What to say (optional)</label><input id={id("note")} className="field" maxLength={120} placeholder="was discontinued by its maker" value={f.removedNote} onChange={(e) => set("removedNote", e.target.value)} /></div>
       </div>
-      <p className="text-[12px] text-mute">Photos cannot be added yet: there is no storage for permitted photos, so every entry shows an illustration.</p>
       <div className="flex gap-2"><button className="btn" disabled={saving.busy}>{saving.busy ? "Saving…" : "Save facts"}</button><button type="button" className="btn-quiet" onClick={onDone}>Cancel</button></div>
+      <ErrorLine error={saving.error} />
+    </form>
+  );
+}
+
+/** A permitted photo for one entry, with the record of why it may be used. */
+function EditPhoto({ entry, onDone }: { entry: IndexEntry; onDone: () => void }) {
+  const r = entry.result;
+  const save = useServerFn(setEntryPhoto), saving = useAction<null>();
+  const [f, setF] = useState({ url: r.photo.url ?? "", kind: r.photo.kind === "licensed" ? "licensed" : "merchant", credit: r.photo.credit ?? "", alt: r.photo.alt ?? "", basis: r.photoPermission?.basis ?? "" });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const id = (k: string) => `ph-${entry.id}-${k}`;
+  return (
+    <form className="mt-3 grid w-full gap-4 rounded-xl border border-line p-4 text-[14px]" aria-label={`Photo for ${r.name}`} onSubmit={(e) => { e.preventDefault(); void saving.run(() => save({ data: { id: entry.id, photo: f } }), onDone); }}>
+      <p className="text-mute">Only a photo the business supplied or one you hold a licence for. Never a photo taken from another site, and never a generated image. It reaches a page when its creator next publishes.</p>
+      <div className="flex flex-wrap items-center gap-4">
+        {f.url && <img src={f.url} alt="" className="h-20 w-32 rounded-lg object-cover" />}
+        <PhotoUpload id={id("up")} target="index" has={!!f.url} onUploaded={(url) => setF((x) => ({ ...x, url }))} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div><label className="label" htmlFor={id("kind")}>Where it comes from</label><select id={id("kind")} className="field" value={f.kind} onChange={set("kind")}><option value="merchant">Supplied by the business</option><option value="licensed">Licensed</option></select></div>
+        <div><label className="label" htmlFor={id("credit")}>Credit</label><input id={id("credit")} className="field" maxLength={60} placeholder="Sample Dumpling House" value={f.credit} onChange={set("credit")} /></div>
+      </div>
+      <div><label className="label" htmlFor={id("alt")}>What the photo shows</label><input id={id("alt")} className="field" maxLength={120} placeholder="A steamer basket of soup dumplings" value={f.alt} onChange={set("alt")} /></div>
+      <div><label className="label" htmlFor={id("basis")}>Why it may be used (kept here, never shown)</label><input id={id("basis")} className="field" maxLength={240} placeholder="Owner emailed it on 12 Dec and agreed to its use on this page" value={f.basis} onChange={set("basis")} /></div>
+      <div className="flex flex-wrap gap-2">
+        <button className="btn" disabled={saving.busy || !f.url}>{saving.busy ? "Saving…" : "Save photo"}</button>
+        {r.photo.url && <button type="button" className="btn-quiet" disabled={saving.busy} onClick={() => saving.run(() => save({ data: { id: entry.id, photo: { remove: true } } }), onDone)}>Remove photo</button>}
+        <button type="button" className="btn-quiet" onClick={onDone}>Cancel</button>
+      </div>
       <ErrorLine error={saving.error} />
     </form>
   );

@@ -52,6 +52,10 @@ function hero(r: Result): string {
   const hex = (c: string, d: string) => (/^#[0-9a-f]{3,8}$/i.test(c) ? c : d);
   const [a, b] = [hex(r.photo.palette[0], "#8a3d12"), hex(r.photo.palette[1], "#e0a458")];
   const note = r.photo.kind === "illustration" ? (isPlace(r) ? "Illustration, not a photo of this place" : "Illustration, not a photo") : r.photo.credit ? `Photo: ${esc(r.photo.credit)}` : "";
+  // A permitted photo fills the same frame the illustration would, so the layout does not move.
+  if (r.photo.kind !== "illustration" && r.photo.url && /^https:\/\//.test(r.photo.url)) return `<figure class="hero" style="background:linear-gradient(135deg,${esc(a)},${esc(b)})">
+<img src="${esc(r.photo.url)}" alt="${esc(r.photo.alt ?? "")}" decoding="async" fetchpriority="high">
+${note ? `<figcaption>${note}</figcaption>` : ""}</figure>`;
   return `<figure class="hero" style="background:linear-gradient(135deg,${esc(a)},${esc(b)})">
 <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2"><circle cx="300" cy="230" r="60"/><circle cx="300" cy="230" r="110"/><circle cx="300" cy="230" r="165"/><circle cx="300" cy="230" r="225"/></g><circle cx="300" cy="230" r="26" fill="#fff" fill-opacity=".9"/></svg>
 ${note ? `<figcaption>${note}</figcaption>` : ""}</figure>`;
@@ -163,7 +167,7 @@ export function renderDemoAction(what: string, name: string, back: string): stri
 const CSS = `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-padding-bottom:120px}body{margin:0;background:#faf6ef;color:#1d1a16;font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:104px}
 header{padding:4px 20px 10px;max-width:560px;margin:0 auto}main{max-width:560px;margin:0 auto}
 .where{margin:0;font-size:15px;font-weight:600}.where a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;margin:0 -6px}.where a,.more{color:#8a3d12;text-underline-offset:3px}.ctx{margin:2px 0 0;font-size:13px;color:#5d564c}.ctx:first-child{margin-top:10px}
-.hero{margin:0 12px;border-radius:20px;overflow:hidden;position:relative;aspect-ratio:16/9;max-height:30vh;width:calc(100% - 24px)}.hero svg{position:absolute;inset:0;width:100%;height:100%}
+.hero{margin:0 12px;border-radius:20px;overflow:hidden;position:relative;aspect-ratio:16/9;max-height:30vh;width:calc(100% - 24px)}.hero svg{position:absolute;inset:0;width:100%;height:100%}.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .hero figcaption{position:absolute;left:10px;bottom:10px;background:rgba(20,16,12,.72);color:#fff;font-size:12px;padding:3px 8px;border-radius:999px}
 .pad{padding:0 20px}.top{padding-top:8px}h1{font:600 30px/1.12 ui-serif,Georgia,"Times New Roman",serif;margin:18px 0 4px;letter-spacing:-.01em;overflow-wrap:anywhere}
 h2{font:600 19px/1.2 ui-serif,Georgia,serif;margin:0 0 10px}p{margin:8px 0}.dim{color:#5d564c}.fine{font-size:12.5px;color:#5d564c}
