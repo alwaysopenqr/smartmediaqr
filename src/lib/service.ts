@@ -14,7 +14,7 @@ import { hourOf, TALLY, toScanEvents, type MinuteRows, type TallyRow } from "../
 import { airingLift, AIRINGS, localDate, parseAiringLog, safeZone, zonedToUtc, type LiftReport } from "./airings";
 import { summarize, type Summary } from "./metrics";
 import {
-  assembleMoment, cleanDraft, cleanIndexEdit, cleanIndexInput, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
+  assembleMoment, cleanDraft, cleanIndexEdit, cleanIndexInput, cleanIndexPhoto, matchesSubject, momentHash, newDraft, publishProblems, publishWarnings,
   type IndexEntry, type MomentRow,
 } from "./moment-domain";
 import { LEAD_DAYS, parseLead, type PageModel } from "../pages/model";
@@ -739,6 +739,18 @@ export class Service {
     const entry = await this.db.indexEntry(id);
     if (!entry) throw new NotFoundError("Not found.");
     await this.db.updateIndexResult(id, cleanIndexEdit(input, entry.result), this.session.userId);
+    return (await this.db.indexEntry(id))!;
+  }
+
+  /** Reviewers only: where an index photo upload goes. */
+  async indexPhotoFolder(): Promise<string> { await this.reviewer(); return "index"; }
+  /** Attaches a permitted photo to an entry, or removes it. Reaches scans when a creator next publishes. */
+  async setIndexPhoto(id: string, input: unknown, storagePrefix: string | null): Promise<IndexEntry> {
+    await this.reviewer();
+    const entry = await this.db.indexEntry(id);
+    if (!entry) throw new NotFoundError("Not found.");
+    if (!storagePrefix) throw new InputError("Photo storage is not set up here.");
+    await this.db.updateIndexResult(id, cleanIndexPhoto(input, entry.result, storagePrefix, this.session.userId), this.session.userId);
     return (await this.db.indexEntry(id))!;
   }
 

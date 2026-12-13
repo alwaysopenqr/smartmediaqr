@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ForbiddenError } from "../../../lib/service";
+import { ForbiddenError, NotFoundError } from "../../../lib/service";
 import { checkPhoto, PHOTO_MAX_BYTES, PhotoError } from "../../../lib/photos";
 import { NoDatabaseError, service, SignedOutError, storePhoto } from "../../server/context";
 
@@ -18,15 +18,18 @@ export const Route = createFileRoute("/api/photo")({
           const from = request.headers.get("origin");
           if (!from || from !== new URL(request.url).origin) return json(403, { error: "Upload from the page editor." });
           if (Number(request.headers.get("content-length") ?? 0) > PHOTO_MAX_BYTES) return json(413, { error: "That photo is too large. Choose one under 3 MB." });
-          const accountId = await (await service()).photoWorkspace();
+          const s = await service();
+          // ?for=index: a reviewer adding a permitted photo to an index entry.
+          const folder = new URL(request.url).searchParams.get("for") === "index" ? await s.indexPhotoFolder() : await s.photoWorkspace();
           const bytes = new Uint8Array(await request.arrayBuffer());
-          const { path, type } = checkPhoto(bytes, accountId);
+          const { path, type } = checkPhoto(bytes, folder);
           const url = await storePhoto(path, bytes, type);
           if (!url) return json(503, { error: "Photo upload is not set up here. Paste the photo's web address instead." });
           return json(200, { url });
         } catch (e) {
           if (e instanceof PhotoError) return json(422, { error: e.message });
           if (e instanceof SignedOutError || e instanceof NoDatabaseError) return json(401, { error: "You are signed out. Sign in and try again." });
+          if (e instanceof NotFoundError) return json(404, { error: "Not found." });
           if (e instanceof ForbiddenError) return json(403, { error: e.message });
           console.error("photo upload failed", e instanceof Error ? e.message.slice(0, 200) : "unknown");
           return json(500, { error: "The photo could not be saved. Try again." });

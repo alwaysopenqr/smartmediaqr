@@ -17,15 +17,15 @@ export function sniffPhoto(b: Uint8Array): PhotoKind | null {
 }
 
 /** Where a new photo is kept: under its workspace, with a name nobody can guess or collide with. */
-export function photoPath(accountId: string, kind: PhotoKind, id = crypto.randomUUID()): string {
-  return `${accountId}/${id}.${kind === "jpeg" ? "jpg" : kind}`;
+export function photoPath(folder: string, kind: PhotoKind, id = crypto.randomUUID()): string {
+  return `${folder}/${id}.${kind === "jpeg" ? "jpg" : kind}`;
 }
 
 export class PhotoError extends Error {}
 /** Checks an upload and says where it goes. Throws a sentence the editor can show. */
-export function checkPhoto(bytes: Uint8Array, accountId: string): { path: string; type: string } {
+export function checkPhoto(bytes: Uint8Array, folder: string): { path: string; type: string } {
   if (bytes.length > PHOTO_MAX_BYTES) throw new PhotoError("That photo is too large. Choose one under 3 MB.");
   const kind = sniffPhoto(bytes);
   if (!kind) throw new PhotoError("That file is not a photo this can use. Choose a JPEG, PNG or WebP.");
-  return { path: photoPath(accountId, kind), type: PHOTO_TYPE[kind] };
+  return { path: photoPath(folder, kind), type: PHOTO_TYPE[kind] };
 }

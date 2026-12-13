@@ -39,7 +39,7 @@ contacting creators or merchants, anything in StorefrontQR.
 - [x] Creator screen (`/app/m/$id`): timestamps → action → exact subject → reviewed matches → preview by city and time (saved draft or live) → publish → overlays, manifest, description lines. Local browser run only; not on staging until the database exists.
 - [x] Reviewed index (`index_entries`) with creator suggestions and a reviewer-only approve/reject page (`/app/review`). Only approved entries reach a published moment; approval changes no live page.
 - [x] Index editing for reviewers: hours, pickup, removed items, checked-on date and source (Index review → Edit facts). An edit reaches scans only when the creator publishes again. Local only until the dashboard is on staging.
-- [ ] Permitted photos on index entries (needs object storage and a permission record; every entry shows an illustration today).
+- [x] Permitted photos on index entries: a reviewer uploads the photo and records who supplied it, a credit, a description and why it may be used; the record is never published. Entries without one keep the illustration.
 - [x] Italy travel demo (Rome–Florence leg, operators' own route search, closed featured venue said plainly; no departure times). Same in every city. Invented sample venue.
 - [x] DIY/product demo (parts list, steps, discontinued model said plainly, labelled successor; invented product).
 - [x] Events and booking as typed fixtures (`fixtures/booking.ts`, `fixtures/event.ts`): on staging at `/BKGtv1` and `/EVTtv1`. A booking or shopping chapter leads with Book or Buy. No dates, seats or tickets are stated.

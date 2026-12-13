@@ -45,6 +45,7 @@ export const clearAirings = createServerFn({ method: "POST" }).validator(raw).ha
 export const getLive = createServerFn({ method: "GET" }).validator(raw).handler(({ data }) => impl.getLive(data));
 export const openLive = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.openLive(data));
 export const liveCommand = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.liveCommand(data));
+export const setEntryPhoto = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.setEntryPhoto(data));
 export const editEntry = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.editEntry(data));
 export const seedDemo = createServerFn({ method: "POST" }).handler(() => impl.seedDemo());
 export const createToken = createServerFn({ method: "POST" }).validator(raw).handler(({ data }) => impl.createToken(data));

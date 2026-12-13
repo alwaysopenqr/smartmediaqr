@@ -232,6 +232,7 @@ export const openLive = (input: unknown) => { const data = obj(input); return wr
 
 export const liveCommand = (input: unknown) => { const data = obj(input); return write(async () => (await service()).liveCommand(str(data.id), data.command, env.SCAN_BASE_URL)); };
 
+export const setEntryPhoto = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).setIndexPhoto(str(data.id), data.photo, (await import("./context")).photoPrefix()); return null; }); };
 export const editEntry = (input: unknown) => { const data = obj(input); return write(async () => { await (await service()).editIndexEntry(str(data.id), data.edit); return null; }); };
 
 export const seedDemo = () => { return write(async () => (await service()).seedDemoIndex()); };
