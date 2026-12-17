@@ -28,7 +28,7 @@ Baseline: Universal Product Build Playbook v2.1 (adopted 2026-12-17). Filled in 
 - Cloudflare KV holds only what a publish wrote; the scan Worker reads KV and never the database.
 - Request counts live in the scan Worker's per-campaign store; the dashboard reads them over a private binding.
 - Roles: owner, editor, viewer per workspace; platform reviewers for the index. Enforced on the server; the public database keys have no access.
-- API: `/api/integrations`-style scoped tokens under `/api/v1` (draft, preview, publish). No versioned written contract yet.
+- API: scoped tokens under `/api/v1` (draft, preview, publish). No versioned written contract yet.
 
 **Approved design revision / assets and rights / real-render evidence required:** no design has been approved and there is no blueprint; every screen and page look was designed by the builder. No real photographs exist in the product; all sample businesses are invented and labelled. Not graded against the 96+ bar. Required before any design claim: James's approved reference per page type, then side-by-side comparison in the real renderer.
 
